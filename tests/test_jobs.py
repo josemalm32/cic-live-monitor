@@ -72,7 +72,7 @@ class JobTests(unittest.TestCase):
     def test_failed_preparation_does_not_read(self):
         def server(s):
             self.assertEqual(receive(s),(1,bytes.fromhex('f4122c03f303')))
-            s.sendall(frame(1,bytes.fromhex('12f47f2c31')))
+            s.sendall(frame(1,bytes.fromhex('12f47f2c22')))  # NRC 31 here only means nothing to clear
             self.assertEqual(s.recv(1),b'')
         self.assertEqual(self.run_server(server,self.profile()).returncode,1)
     def test_invalid_profiles_rejected_before_connection(self):
@@ -100,14 +100,15 @@ class JobTests(unittest.TestCase):
         return self.run_server(server,self.profile(text)),seen
     def test_kwp_local_block_accepts_iso_and_echoed_replies(self):
         # ISO 14230-3 answers 6C <local id>; some units may also echo the mode.
-        for define in [('6cf0','6cf0'),('6cf004','6cf00201')]:
+        for define in [('6cf0','6cf0'),('6cf004','6cf00201'),('7f2c31','6cf0')]:  # last: nothing to clear yet
             r,seen=self.kwp_block(*define,'61f00c80')
             self.assertEqual(r.returncode,0,r.stdout+r.stderr)
             self.assertIn('value 0 800',r.stdout)
             self.assertEqual(seen,['2cf004','2cf0020102480701','21f0'])
     def test_kwp_local_block_rejects_other_id_and_negative_reply(self):
         self.assertEqual(self.kwp_block('6cf1')[0].returncode,3)
-        self.assertEqual(self.kwp_block('7f2c31')[0].returncode,1)
+        self.assertEqual(self.kwp_block('7f2c22')[0].returncode,1)
+        self.assertEqual(self.kwp_block('6cf0','7f2c31')[0].returncode,1)
 
     def test_nack_is_gateway_failure(self):
         def server(s):

@@ -375,4 +375,74 @@ while True:
             process.terminate();process.wait(timeout=4);done.set();thread.join(2);server.close();ui.close()
         if errors:raise errors[0]
 
+    def test_refused_reads_use_the_dynamic_block_or_are_disabled(self):
+        """F10 diesel, 2026-12-22: only 06/FA answers and every direct 22 <did> gets NRC 31."""
+        session=self.out/'refused';session.mkdir();data=self.out/'refused-data';data.mkdir()
+        ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
+        requests=[];errors=[];done=threading.Event()
+        server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2)
+        def packet(body):return struct.pack('>H',len(body)+2)+body
+        def exact(c,n):
+            out=b''
+            while len(out)<n:
+                part=c.recv(n-len(out))
+                if not part:raise EOFError
+                out+=part
+            return out
+        def answer(q,state):
+            if q=='22f150':return '62f1500f17b0'
+            if q=='2c03f303':
+                known=state.pop('did',None);return '6c03f303' if known else '7f2c31'
+            if q.startswith('2c01f303'):
+                if q[8:12]=='4232':return '7f2c31'          # the pedal does not exist at all
+                state['did']=q[8:];return '6c01f303'
+            if q=='22f303':
+                entries=state['did'];plausible={'4cf0':'8000','4517':'2710','45d4':'8000','48a5':'5556','44f8':'5556','44fa':'5556','44ed':'5556',
+                    '5591':'8000','5592':'8000','5593':'8000','5594':'8000','44bd':'0000','44be':'0000','44bf':'00000000'}
+                return '62f303'+''.join(plausible.get(entries[i:i+4],'20'*int(entries[i+6:i+8],16)) for i in range(0,len(entries),8))
+            return '7f%s31'%q[:2]
+        def serve():
+            try:
+                while not done.is_set():
+                    try:c,_=server.accept()
+                    except socket.timeout:continue
+                    state={}
+                    with c:
+                        c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004')+bytes.fromhex('000006fa')))
+                        try:
+                            while True:
+                                body=exact(c,struct.unpack('>H',exact(c,2))[0]-2)
+                                if body[:2]!=b'\x02\xdb':continue
+                                tester,target,q=body[10],body[11],body[12:].hex()
+                                if (tester,target)!=(0xfa,0x12):continue
+                                requests.append(q)
+                                reply=bytes.fromhex(answer(q,state))
+                                c.sendall(packet(bytes([2,0xdb,0,0,6,tester,0,0x50,0x0c,0,target,tester])+reply))
+                        except (EOFError,ConnectionError):pass
+            except Exception as e:errors.append(e)
+        thread=threading.Thread(target=serve,daemon=True);thread.start()
+        log=open(self.out/'refused.log','w+b')
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],
+                                 stdout=subprocess.DEVNULL,stderr=log)
+        try:
+            deadline=time.monotonic()+20
+            while time.monotonic()<deadline and requests.count('2c01f30342320102')<2:
+                try:ui.recv(256)
+                except socket.timeout:pass
+            settle=time.monotonic()+4
+            while time.monotonic()<settle:
+                try:ui.recv(256)
+                except socket.timeout:pass
+        finally:
+            process.terminate();process.wait(timeout=4);done.set();thread.join(2);server.close();ui.close()
+            log.seek(0);text=log.read().decode(errors='replace');log.close()
+        if errors:raise errors[0]
+        self.assertIn('ECU index=0F17B0 profile=D73N57E0',text)
+        self.assertEqual(requests.count('224517'),1,text)              # direct read asked once
+        self.assertGreater(requests.count('2c01f30345170102'),1,text)  # then always through F303
+        self.assertEqual(requests.count('2c01f30342320102'),2,text)    # pedal: disabled after two refusals
+        self.assertIn('disabled',text)
+        self.assertEqual(requests.count('22f150'),1,'the session was dropped\n'+text)
+
 if __name__=='__main__':unittest.main()

@@ -125,6 +125,24 @@ int main(void)
   assert(!memcmp(b.requests[0],p.jobs[0].steps[0].request,4) && !memcmp(b.requests[1],req,3));
  }
  n57_session_close(&s);
+ start(&s,&b);{
+  /* A direct read becomes the same read through F303; clearing an undefined block is not an error. */
+  static const unsigned char no_block[]={0x7f,0x2c,0x31},defined[]={0x6c,1,0xf3,3},data[]={0x62,0xf3,3,0x27,0x10};
+  static const unsigned char define[]={0x2c,1,0xf3,3,0x45,0x17,1,2};
+  N57Profile p;double values[N57_PROFILE_READS];memset(&p,0,sizeof p);p.job_count=1;p.count=1;
+  memcpy(p.jobs[0].read.request,"\x22\x45\x17",3);p.jobs[0].read.size=3;
+  memcpy(p.jobs[0].read.prefix,"\x62\x45\x17",3);p.jobs[0].read.prefix_size=3;
+  memcpy(p.reads[0].prefix,"\x62\x45\x17",3);p.reads[0].prefix_size=3;
+  p.reads[0].signal=N57_OIL;p.reads[0].offset=3;p.reads[0].width=5;p.reads[0].scale=.01;p.reads[0].add=-100;
+  assert(n57_job_dynamic(&p,0)==-1 && n57_job_dynamic(&p,1)==-1); /* more than 4 bytes, no such job */
+  p.reads[0].width=2;assert(!n57_job_dynamic(&p,0) && n57_job_dynamic(&p,0)==-1);
+  add(&b,0x12,0xf4,no_block,3);add(&b,0x12,0xf4,defined,4);add(&b,0x12,0xf4,data,5);
+  assert(!n57_job_read(&s,&p,0,values,&r) && b.sends==3 && values[0]>-.001 && values[0]<.001);
+  assert(!memcmp(b.requests[0],"\x2c\x03\xf3\x03",4) && !memcmp(b.requests[1],define,8) && !memcmp(b.requests[2],"\x22\xf3\x03",3));
+  b.at=b.count=b.sends=0;add(&b,0x12,0xf4,p.jobs[0].steps[0].prefix,4);add(&b,0x12,0xf4,no_block,3);
+  assert(n57_job_read(&s,&p,0,values,&r)==1 && r.nrc==0x31 && s.opened); /* the definition itself is refused */
+ }
+ n57_session_close(&s);
 #ifdef _WIN32
  /* Raw close must not consume another owner's Winsock startup reference. */
  {WSADATA ws;SOCKET sock;assert(!WSAStartup(MAKEWORD(2,2),&ws));

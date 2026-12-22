@@ -31,6 +31,13 @@ static void diag_result(const char *operation,int rc,const N57Response *r)
   fprintf(stderr,"[collector %lu] %s rejected value, reply=%s\n",(unsigned long)n57_now(),operation,raw);
  }
 }
+/* Log which ECU answered: the diagnosis index only (KWP: with the variant), not the whole reply. */
+static void log_identity(const N57Response *r,const char *profile)
+{
+ unsigned from=r->bytes[0]==0x5a?10u:3u,to=r->bytes[0]==0x5a?16u:6u,i;char hex[16]="";
+ for(i=from;i<to && i<r->size;i++)sprintf(hex+(i-from)*2,"%02X",r->bytes[i]);
+ fprintf(stderr,"[collector %lu] ECU index=%s profile=%s\n",(unsigned long)n57_now(),hex,profile);
+}
 /* Log the diagnosis instances the CIC offers, once per change. */
 static void log_models(void)
 {
@@ -184,6 +191,8 @@ int main(int argc,char **argv)
  N57Session diag;
  char path[448],ui[96],ctl[96],logdir[448],packet[N57_WIRE_MAX],status[96],identity[96];
  uint32_t now,last_log=0,last_id=0,due[N57_PROFILE_READS],dtc_generation=0;
+ /* Per job: times the ECU answered that it does not have it. Kept while the same ECU answers. */
+ unsigned char refused[N57_PROFILE_READS],known[64];unsigned known_size=0;
  N57Mask need=~(N57Mask)0;unsigned page=0,ready=0,valid_profile=0,next=0,cursor=0,failures=0,retry_ms=0;
  int fd,probe_only,demo,ioc_check,attempted=0,automatic=0;
  unsigned long parent;char *end;
@@ -202,7 +211,7 @@ int main(int argc,char **argv)
  demo=!strcmp(argv[4],"--demo");probe_only=!strcmp(argv[4],"--identify");
  ioc_check=!strcmp(argv[4],"--moip-check");
 #endif
- n57_init(&m,demo);if(!demo)m.available=0;memset(&log,0,sizeof log);memset(due,0,sizeof due);memset(&profile,0,sizeof profile);memset(&control,0,sizeof control);
+ n57_init(&m,demo);if(!demo)m.available=0;memset(&log,0,sizeof log);memset(due,0,sizeof due);memset(refused,0,sizeof refused);memset(&profile,0,sizeof profile);memset(&control,0,sizeof control);
  n57_session_init(&diag);
  strcpy(status,demo?"DEMO - sin conexion al vehiculo":"Falta perfil ECU verificado");
  strcpy(identity,demo?"N57 3.0 / datos simulados":"Sin identificacion verificada");
@@ -264,7 +273,7 @@ int main(int argc,char **argv)
      m.secondary=bank;m.available=0;ready=0;valid_profile=1;automatic=1;
      next=failures=cursor=0;last_id=now-5000u;
      memset(m.sample,0,sizeof m.sample);memset(due,0,sizeof due);
-     m.dtc_count=0;listed_count=0;
+     m.dtc_count=0;listed_count=0;known_size=0;
      strcpy(identity,"ECU");strcpy(status,"Identificando ECU");
      engine_ident_profile(&profile,0x12u+bank,kwp);
     }
@@ -303,13 +312,15 @@ int main(int argc,char **argv)
    retry_ms=again?0u:2000u;
    if(probe_only)n57_session_close(&diag);
    /* The answer decides the protocol; a matching installed profile is kept. */
-   if(!r && automatic && (profile.version==3)!=kwp)engine_ident_profile(&profile,profile.target,kwp);
+   if(!r && automatic && (profile.version==3)!=kwp){engine_ident_profile(&profile,profile.target,kwp);known_size=0;}
    if(r && !probe_only){
     if(again)snprintf(status,sizeof status,"Identificando ECU / %02X",tester);
     else strcpy(status,r<0?"Servicio de diagnosis no disponible":"Sin respuesta de la ECU / poner contacto");
    }else
    if(!r){
     const EngineDef *engine=engine_lookup(&response,profile.target);
+    int same=known_size && known_size==response.size && !memcmp(known,response.bytes,known_size);
+    if(!same)log_identity(&response,engine?engine->name:"-");
 #ifdef N57_PRODUCTION
     strcpy(identity,"ECU");
 #else
@@ -320,7 +331,11 @@ int main(int argc,char **argv)
 #endif
     if(engine)snprintf(identity,sizeof identity,"%s / %s %s",engine->diesel?"DDE":"DME",engine->name,engine->family);
     if(probe_only){ready=1;strcpy(status,"Identificacion recibida / perfil aun sin verificar");}
-    else if(engine_select(&profile,&response,engine,argv[2],argv[3])){
+    else if(same || engine_select(&profile,&response,engine,argv[2],argv[3])){
+     if(!same){
+      memset(refused,0,sizeof refused);
+      known_size=response.size<=sizeof known?response.size:0u;memcpy(known,response.bytes,known_size);
+     }
      if(!engine)snprintf(identity,sizeof identity,"ECU / %.63s",profile.name);
      m.available=engine_signals(&profile,engine);
      m.live_only=!profile.verified || !profile.dtc.size;
@@ -338,6 +353,7 @@ int main(int argc,char **argv)
    N57Mask readable=m.available|(m.logging?N57_EXPORT_MASK:0);
    for(checked=0;checked<profile.job_count;checked++){
     unsigned at=(next+checked)%profile.job_count,i,interval=0xffffffffu;
+    if(refused[at]>=2u)continue;
     /* Read only what is on screen; with the CSV log on every signal is recorded. */
     for(i=0;i<profile.count;i++)if(profile.reads[i].job==at &&
        (readable & N57_BIT(profile.reads[i].signal)) && (m.logging || (need & N57_BIT(profile.reads[i].signal)))){
@@ -350,7 +366,15 @@ int main(int argc,char **argv)
      due[at]=n57_now();next=(at+1u)%profile.job_count;
      for(i=0;i<profile.count;i++)if(profile.reads[i].job==at && !r && (readable>>profile.reads[i].signal&1u))
       n57_sample(&m,profile.reads[i].signal,values[i],due[at],N57_DIAG);
-     failures=r?failures+1u:0u;
+     if(r==1 && (response.nrc==0x31 || response.nrc==0x11 || response.nrc==0x12)){
+      /* The ECU does not have this value: the session is fine, so only this job changes. */
+      int converted=!n57_job_dynamic(&profile,at);
+      refused[at]=(unsigned char)(converted?0:refused[at]+1u);failures=0;due[at]-=interval;
+      fprintf(stderr,"[collector %lu] diagnostic job %u refused nrc=%02X: %s\n",(unsigned long)n57_now(),at,
+              response.nrc,converted?"trying dynamic block F303":refused[at]<2u?"one more try":"disabled");
+      worked=1;break;
+     }
+     failures=r?failures+1u:0u;if(!r)refused[at]=0;
      if(r && failures<3u){
       char operation[40];snprintf(operation,sizeof operation,"diagnostic job %u (retry)",at);
       diag_result(operation,r,&response);

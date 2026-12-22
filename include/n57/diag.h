@@ -91,4 +91,7 @@ int n57_request_allowed(const unsigned char *req,unsigned size,const unsigned ch
  * Always prepares the job: F303 is shared by other jobs, never cached globally. */
 int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,
                  double values[N57_PROFILE_READS],N57Response *response);
+/* Turn a direct read (22 <did>) into the same read through the dynamic block F303,
+ * for ECUs that reject the direct one. 0 converted, -1 not a direct read of 1..4 bytes. */
+int n57_job_dynamic(N57Profile *p,unsigned job);
 #endif
