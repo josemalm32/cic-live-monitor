@@ -40,6 +40,7 @@ behaviour in the vehicle.
 | MOIP transport against a simulated server | pass | pass | n/a |
 | Refused direct reads: F303 fallback, one job disabled, session kept (simulated F10) | pass | n/a | pending |
 | DDE identification `1A 80` over MOIP 06/F7 | n/a | n/a | **answered, 2026-12-20** |
+| KWP `2C F0` reads: short and echoed answers | pass | n/a | pending (failed on an E92 N55 with 0.5.5) |
 | Live values `2C 10` | n/a | n/a | pending |
 | Six LVGL pages at 1280x480 and 800x480 | pass | n/a | pending |
 | Static LVGL renderer, no shared LVGL dependency | n/a | pass | pending (shared LVGL showed a white screen) |

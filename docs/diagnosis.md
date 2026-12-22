@@ -122,6 +122,7 @@ engine groups in `T_GRTB` it runs the jobs in EdiabasLib on the PC and fits each
 
 - `STATUS_MESSWERTE` and the per-signal `STATUS_*` jobs.
 - KWP measurement tables (`MESSWERTETAB`) through `STATUS_MESSWERTBLOCK_LESEN` (`2C F0 02` define, `21 F0` read).
+  The define and clear requests are accepted with `6C F0` alone or with the mode echoed.
 - UDS tables (`SG_FUNKTIONEN`) through `STATUS_LESEN`, or `STATUS_BLOCK_LESEN` with dynamic block F303
   (`2C 03`, `2C 01`, `22 F303`) on Bosch DMEs such as MSD87, MEVD17, N55 and S55.
 

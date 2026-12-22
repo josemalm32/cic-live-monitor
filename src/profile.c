@@ -20,12 +20,13 @@ int n57_request_allowed(const unsigned char *r,unsigned n,const unsigned char *p
 {
  unsigned i;
  if(!r || !p || !n || n>N57_REQUEST_BYTES || !pn || pn>16 || p[0]!=(unsigned char)(r[0]+0x40))return 0;
- /* KWP F0: a single measurement defined for the following local read. */
+ /* KWP F0: a single measurement defined for the following local read. The answer to 2C may be
+    just 6C F0 (ISO 14230-3), without the mode. */
  if(n==2 && r[0]==0x21 && r[1]==0xf0)return pn==2 && p[1]==0xf0;
  if(r[0]==0x2c && n>=3 && r[1]==0xf0){
-  if(n==3 && r[2]==4)return pn==3 && !memcmp(r+1,p+1,2);
+  if(n==3 && r[2]==4)return (pn==2 || pn==3) && !memcmp(r+1,p+1,pn-1);
   return n==8 && r[2]==2 && r[3]==1 && (r[4]==1 || r[4]==2 || r[4]==4) &&
-         r[7]==1 && pn==4 && !memcmp(r+1,p+1,3);
+         r[7]==1 && (pn==2 || pn==4) && !memcmp(r+1,p+1,pn-1);
  }
  if(n==3 && r[0]==0x17)return pn==4 && p[1]==1 && !memcmp(r+1,p+2,2);
  if(n==3 && r[0]==0x22)return pn==3 && !memcmp(r+1,p+1,2);
