@@ -2,6 +2,15 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## Unreleased
+
+- UDS diesels of the F series: when the ECU refuses a direct read (`22 <did>`, NRC 31), the same value is read
+  through the dynamic block F303. It affects the accelerator, oil, torque, soot, ash and injector corrections.
+- A value the ECU does not have is disabled on its own. It no longer closes the session, which made every other
+  value blink.
+- The answer NRC 31 to clearing a dynamic block that is not defined yet is not an error.
+- The log states the diagnosis index of the ECU and the profile chosen.
+
 ## 0.5.6 - Accelerator at full throttle
 
 - The accelerator shows 100 % at full throttle. The rounded scale gave 100.007 % and the value was discarded, in

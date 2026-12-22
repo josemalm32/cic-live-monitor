@@ -290,6 +290,29 @@ int n57_query(unsigned port,unsigned target,unsigned tester,const unsigned char 
  if(!rc)rc=n57_session_query(&s,req,size,prefix,pn,out);
  n57_session_close(&s);return rc;
 }
+int n57_job_dynamic(N57Profile *p,unsigned job)
+{
+ N57Job *j;unsigned i,n=0;
+ if(job>=p->job_count)return -1;
+ j=&p->jobs[job];
+ if(j->step_count || j->read.size!=3 || j->read.request[0]!=0x22 || j->read.request[1]==0xf3)return -1;
+ for(i=0;i<p->count;i++)if(p->reads[i].job==job){
+  unsigned end=p->reads[i].offset+p->reads[i].width;
+  if(end>n)n=end;
+ }
+ if(n<4 || n>7)return -1; /* 62 <did> and 1..4 data bytes: the reply keeps the same offsets */
+ memset(j->steps,0,sizeof j->steps);
+ memcpy(j->steps[0].request,"\x2c\x03\xf3\x03",4);j->steps[0].size=4;
+ memcpy(j->steps[0].prefix,"\x6c\x03\xf3\x03",4);j->steps[0].prefix_size=4;
+ memcpy(j->steps[1].request,"\x2c\x01\xf3\x03",4);
+ memcpy(j->steps[1].request+4,j->read.request+1,2);
+ j->steps[1].request[6]=1;j->steps[1].request[7]=(unsigned char)(n-3u);j->steps[1].size=8;
+ memcpy(j->steps[1].prefix,"\x6c\x01\xf3\x03",4);j->steps[1].prefix_size=4;
+ j->step_count=2;
+ memcpy(j->read.request+1,"\xf3\x03",2);memcpy(j->read.prefix+1,"\xf3\x03",2);
+ for(i=0;i<p->count;i++)if(p->reads[i].job==job)memcpy(p->reads[i].prefix+1,"\xf3\x03",2); /* checked when decoding */
+ return 0;
+}
 int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,
                  double values[N57_PROFILE_READS],N57Response *r)
 {
@@ -306,6 +329,8 @@ int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,
  for(i=0;i<j->step_count;i++){
   const N57Step *a=&j->steps[i];
   rc=n57_session_query(s,a->request,a->size,a->prefix,a->prefix_size,r);
+  /* Clearing a block that is not defined yet may be answered with NRC 31: nothing to clear. */
+  if(rc==1 && r->nrc==0x31 && ((a->size==4 && a->request[1]==3) || (a->size==3 && a->request[2]==4)))continue;
   if(rc)return rc;
  }
  rc=n57_session_query(s,j->read.request,j->read.size,j->read.prefix,j->read.prefix_size,r);

@@ -125,6 +125,9 @@ engine groups in `T_GRTB` it runs the jobs in EdiabasLib on the PC and fits each
 - UDS tables (`SG_FUNKTIONEN`) through `STATUS_LESEN`, or `STATUS_BLOCK_LESEN` with dynamic block F303
   (`2C 03`, `2C 01`, `22 F303`) on Bosch DMEs such as MSD87, MEVD17, N55 and S55.
 
+A direct `22 <did>` read that the ECU refuses with NRC 11, 12 or 31 is repeated through F303 (up to four bytes).
+A job refused twice in a row is disabled until another ECU is identified; the session and the other values continue.
+
 Petrol values come from the DME result names: `ZUENDWINKEL_ZYL1` / `ZUENDZEITPUNKT_ZYL1` (ignition),
 `LAMBDA_BANK1/2` or `LAMBDA_ISTWERT_GRUPPE1/2` (lambda), `DROSSELKLAPPENWINKEL` (throttle),
 `WASTEGATE_1_PWM` (wastegate) and `KRAFTSTOFF_NIEDERDRUCK` (low-pressure fuel).

@@ -38,6 +38,7 @@ behaviour in the vehicle.
 | Profile v1/v2/v3 parser, decoding vs EdiabasLib (26 signals, 224 comparisons) | pass | n/a | pending |
 | Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a | pending |
 | MOIP transport against a simulated server | pass | pass | n/a |
+| Refused direct reads: F303 fallback, one job disabled, session kept (simulated F10) | pass | n/a | pending |
 | DDE identification `1A 80` over MOIP 06/F7 | n/a | n/a | **answered, 2026-12-20** |
 | Live values `2C 10` | n/a | n/a | pending |
 | Six LVGL pages at 1280x480 and 800x480 | pass | n/a | pending |

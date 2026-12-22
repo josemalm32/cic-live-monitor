@@ -72,7 +72,7 @@ class JobTests(unittest.TestCase):
     def test_failed_preparation_does_not_read(self):
         def server(s):
             self.assertEqual(receive(s),(1,bytes.fromhex('f4122c03f303')))
-            s.sendall(frame(1,bytes.fromhex('12f47f2c31')))
+            s.sendall(frame(1,bytes.fromhex('12f47f2c22')))  # NRC 31 here only means nothing to clear
             self.assertEqual(s.recv(1),b'')
         self.assertEqual(self.run_server(server,self.profile()).returncode,1)
     def test_invalid_profiles_rejected_before_connection(self):
