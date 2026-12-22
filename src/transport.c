@@ -181,8 +181,8 @@ static int accept_uds(N57Session *s,unsigned source,unsigned target,const unsign
   if(bytes[2]==0x78)return 5;
   out->nrc=bytes[2];return 1;
  }
- if(n<pn || memcmp(bytes,prefix,pn) || (req[0]==0x22 && n==pn))return -1;
- out->size=n;memcpy(out->bytes,bytes,n);return 0;
+ out->size=n;memcpy(out->bytes,bytes,n); /* kept on a mismatch too: the log shows it */
+ return n<pn || memcmp(bytes,prefix,pn) || (req[0]==0x22 && n==pn)?-1:0;
 }
 /* TAS UDS result: 71 01 0F 0B ECU length_BE16 payload. Outer pending/NRC
  * belongs to service31 at the assistant, not to the ECU's inner service. */
@@ -305,7 +305,8 @@ int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,
  }
  for(i=0;i<j->step_count;i++){
   const N57Step *a=&j->steps[i];
-  rc=n57_session_query(s,a->request,a->size,a->prefix,a->prefix_size,r);
+  /* KWP: only 6C <local id> is certain; the profiles were made without a real answer. */
+  rc=n57_session_query(s,a->request,a->size,a->prefix,a->request[1]==0xf0?2u:a->prefix_size,r);
   if(rc)return rc;
  }
  rc=n57_session_query(s,j->read.request,j->read.size,j->read.prefix,j->read.prefix_size,r);

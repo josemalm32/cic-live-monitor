@@ -39,6 +39,7 @@ behaviour in the vehicle.
 | Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a | pending |
 | MOIP transport against a simulated server | pass | pass | n/a |
 | DDE identification `1A 80` over MOIP 06/F7 | n/a | n/a | **answered, 2026-12-20** |
+| KWP `2C F0` reads: short and echoed answers | pass | n/a | pending (failed on an E92 N55 with 0.5.5) |
 | Live values `2C 10` | n/a | n/a | pending |
 | Six LVGL pages at 1280x480 and 800x480 | pass | n/a | pending |
 | Static LVGL renderer, no shared LVGL dependency | n/a | pass | pending (shared LVGL showed a white screen) |

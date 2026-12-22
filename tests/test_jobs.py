@@ -90,6 +90,25 @@ class JobTests(unittest.TestCase):
             result=subprocess.run([str(self.exe),'validate',str(self.profile(head+sample))],cwd=ROOT,capture_output=True)
             self.assertEqual(result.returncode,0 if sample==body else 3)
 
+    def kwp_block(self,*answers):
+        text=(PROFILE.split('job 0')[0].replace('PROFILE 2','PROFILE 3').replace('62f150010203','5a8001020304')+
+              'job 0 RPM 21F0 61F0\nstep 0 2CF004 6CF004\nstep 0 2CF0020102480701 6CF00201\nvalue 0 0 2 2 0 0 0.25 0\n')
+        seen=[]
+        def server(s):
+            for answer in answers:
+                seen.append(receive(s)[1][2:].hex());s.sendall(frame(1,bytes.fromhex('12f4'+answer)))
+        return self.run_server(server,self.profile(text)),seen
+    def test_kwp_local_block_accepts_iso_and_echoed_replies(self):
+        # ISO 14230-3 answers 6C <local id>; some units may also echo the mode.
+        for define in [('6cf0','6cf0'),('6cf004','6cf00201')]:
+            r,seen=self.kwp_block(*define,'61f00c80')
+            self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+            self.assertIn('value 0 800',r.stdout)
+            self.assertEqual(seen,['2cf004','2cf0020102480701','21f0'])
+    def test_kwp_local_block_rejects_other_id_and_negative_reply(self):
+        self.assertEqual(self.kwp_block('6cf1')[0].returncode,3)
+        self.assertEqual(self.kwp_block('7f2c31')[0].returncode,1)
+
     def test_nack_is_gateway_failure(self):
         def server(s):
             receive(s);s.sendall(frame(0xff,b''))

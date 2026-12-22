@@ -2,6 +2,12 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## Unreleased
+
+- KWP petrol engines (MSD80, MSV70, MEVD17 and others that read through `2C F0`): the answer `6C F0`, without the
+  mode, is accepted. It was taken as an error, which closed the session and left every value empty.
+- The log keeps the raw reply when it does not match the request.
+
 ## 0.5.6 - Accelerator at full throttle
 
 - The accelerator shows 100 % at full throttle. The rounded scale gave 100.007 % and the value was discarded, in
