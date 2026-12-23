@@ -2,7 +2,7 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
-## Unreleased
+## 0.5.10 - RPM and power back, layouts on every engine
 
 - The four Driving layouts work on every engine with a Driving page. They needed RPM, boost, power, torque, oil and
   coolant all at once; without one of them the page fell back to plain cards and changing the layout did nothing.
