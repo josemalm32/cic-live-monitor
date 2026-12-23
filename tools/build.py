@@ -201,8 +201,8 @@ def main():
     if args.sh4:common.append('-DN57_PRODUCTION')
     core=c.compile(ROOT/'src/core.c',common)
     if args.host_test and not args.sh4:
-        test=c.compile(ROOT/'tests/test_ui.c',flags)
-        binary=c.link('test_ui.exe' if os.name=='nt' else 'test_ui',[*objs,core,test],[*lvgl,'-lm'])
+        test=c.compile(ROOT/'tests/test_ui.c',flags);profile=c.compile(ROOT/'src/profile.c',common)
+        binary=c.link('test_ui.exe' if os.name=='nt' else 'test_ui',[*objs,core,profile,test],[*lvgl,'-lm'])
         (ROOT/'out/preview').mkdir(parents=True,exist_ok=True)
         for w in ('1280','800'):subprocess.run([str(binary),w],cwd=ROOT,check=True)
         for ppm in (ROOT/'out/preview').glob('*.ppm'):png_from_ppm(ppm)

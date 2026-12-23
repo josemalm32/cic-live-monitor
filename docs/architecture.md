@@ -126,7 +126,8 @@ before the next job. A DTC read is exclusive: no other job runs while it is acti
   update_total kpx_per_frame` to the CFW plugin log.
 
 The Driving page has four layouts (`N57_LAYOUTS`): gauges, digital, bars and minimal. Up/down on the
-Driving page or the Settings row switch them; the choice is stored in `settings.ini` (version 3).
+Driving page or the Settings row switch them; the choice is stored in `settings.ini` (version 3). `n57_drive_signals()` picks up to six
+signals the engine has, for the layouts and for the reads.
 
 ## Failure behaviour
 

@@ -3170,6 +3170,8 @@ static const char ef_N62_TUE2[] =
  "value 0 0 10 2 0 0 0.25 0\n"
  "value 9 0 17 1 0 0 0.75 -48\n"
  "value 1 0 18 1 0 0 0.75 -48\n"
+ "value 26 0 19 1 0 1 0.75 0\n"
+ "value 29 0 20 1 0 0 0.392156 0\n"
  "value 10 0 21 2 0 0 0.0277777777777778 0\n";
 static const char ef_N63TU_L0[] =
  "N57PROFILE 2\n"

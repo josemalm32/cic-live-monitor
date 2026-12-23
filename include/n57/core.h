@@ -24,6 +24,7 @@ typedef unsigned long long N57Mask; /* one bit per signal: more than 32 signals 
 #define N57_RANGE(first,end) (N57_BIT(end)-N57_BIT(first))
 #define N57_FILTER_MASK N57_RANGE(N57_EGT_DPF,N57_PEDAL)
 #define N57_DRIVE_MASK (N57_RANGE(N57_RPM,N57_MAP)|N57_BIT(N57_TORQUE)|N57_BIT(N57_POWER)|N57_BIT(N57_BOOST))
+#define N57_DRIVE_SLOTS 6
 #define N57_ENGINE_MASK (N57_BIT(N57_MAP)|N57_RANGE(N57_BOOST_TARGET,N57_EGT)|N57_RANGE(N57_PEDAL,N57_IGNITION))
 #define N57_EXPORT_MASK N57_RANGE(N57_DPF_DIFF_FLT,N57_SIGNALS)
 /* Signals a profile may read: measured values and export-only channels, not derived ones. */
@@ -63,6 +64,9 @@ void n57_available(N57Model *m,N57Mask mask);
 unsigned n57_setting_visible(const N57Model *m,unsigned index);
 unsigned n57_visible(const N57Model *m,unsigned page);
 unsigned n57_interval(unsigned id, unsigned page);
+/* Signals of the Driving page, most important first. An engine without some of the usual six
+ * gets others it does have in their place. Returns how many, up to N57_DRIVE_SLOTS. */
+unsigned n57_drive_signals(const N57Model *m,unsigned ids[N57_DRIVE_SLOTS]);
 /* Bit mask of the signals the current screen needs (page cards, chart favorites, personal
  * alert limits, plus the inputs of derived values). The collector reads nothing else. */
 N57Mask n57_needed(const N57Model *m);

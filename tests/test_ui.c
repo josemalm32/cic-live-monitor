@@ -1,13 +1,16 @@
 #include "n57/ui.h"
+#include "n57/diag.h"
 #include "cicfw/lvgl.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../src/engine.h"
 static unsigned char *pixels;static unsigned width,height,presents;static unsigned long sent;
 static void flush(lv_disp_drv_t *d,const lv_area_t *a,lv_color_t *c){
  /* Direct mode, as in the renderer: LVGL drew into pixels already. */
  assert(a->x1>=0 && a->y1>=0 && a->x2<(int)width && a->y2<(int)height && (unsigned char *)c==pixels);
+ if(!lv_disp_flush_is_last(d)){lv_disp_flush_ready(d);return;}
  {lv_area_t part[8];unsigned k,n=n57_ui_dirty(part,8);assert(n);
   for(k=0;k<n;k++){assert(part[k].x1>=0 && part[k].y1>=0 && part[k].x2<(int)width && part[k].y2<(int)height);sent+=lv_area_get_size(&part[k]);}}
  ++presents;lv_disp_flush_ready(d);
@@ -23,6 +26,65 @@ static void image(const char *path){
  FILE *f=fopen(path,"wb");unsigned i;assert(f);fprintf(f,"P6\n%u %u\n255\n",width,height);
  for(i=0;i<width*height;i++){unsigned char rgb[3]={pixels[i*4+2],pixels[i*4+1],pixels[i*4]};assert(fwrite(rgb,1,3,f)==3);}
  assert(!fclose(f));
+}
+/* Every control inside its parent, and no two panels or dials on top of each other. */
+static void fits(lv_obj_t *screen){
+ unsigned i,j,n=lv_obj_get_child_cnt(screen);
+ for(i=0;i<n;i++){
+  lv_area_t a,b,x;lv_obj_t *o=lv_obj_get_child(screen,(int)i);lv_obj_get_coords(o,&a);
+  assert(a.x1>=0 && a.y1>=0 && a.x2<(int)width && a.y2<(int)height);
+  if(lv_obj_check_type(o,&lv_label_class))continue; /* dial captions sit on their dial */
+  if(a.y1>(int)height-50)continue; /* tabs */
+  for(j=0;j<lv_obj_get_child_cnt(o);j++){
+   lv_obj_get_coords(lv_obj_get_child(o,(int)j),&b); assert(b.x1>=a.x1 && b.x2<=a.x2+1 && b.y1>=a.y1 && b.y2<=a.y2+1); /* accents run under the border */
+  }
+  for(j=0;j<i;j++){
+   lv_obj_t *q=lv_obj_get_child(screen,(int)j);if(lv_obj_check_type(q,&lv_label_class))continue;
+   lv_obj_get_coords(q,&b);assert(!_lv_area_intersect(&x,&a,&b));
+  }
+ }
+}
+/* Driving page of every bundled engine in the four layouts. */
+static void engines_drive(lv_disp_t *display,N57Ui *ui){
+ static N57Profile p;static N57Model m;unsigned i,k,l,shown=0;(void)engine_select;(void)engine_ident_profile;
+ for(i=0;i<sizeof engines/sizeof engines[0];i++){
+  const EngineDef *e=engines+i;unsigned ids[N57_DRIVE_SLOTS],count,j;N57Mask all;char name[128];unsigned long hash[N57_LAYOUTS];
+  for(j=0;j<i;j++)if(!strcmp(engines[j].name,e->name))break;
+  if(j<i)continue;
+  assert(!n57_profile_builtin(e->definition,&p) && p.count);
+  n57_init(&m,0);n57_available(&m,engine_signals(&p,e));m.live_only=1;
+  snprintf(m.identity,sizeof m.identity,"%s / %s",e->diesel?"DDE":"DME",e->name);
+  if(!n57_visible(&m,N57_DRIVE)){printf("no Driving page: %s\n",e->name);continue;}
+  m.page=N57_DRIVE;count=n57_drive_signals(&m,ids);assert(count);
+  for(k=0;k<N57_SIGNALS;k++){
+   const N57Definition *d=&n57_definition[k];
+   if(m.available&N57_BIT(k))assert(!n57_sample(&m,k,d->min+(d->max-d->min)*0.55,1000,N57_DIAG));
+  }
+  if((m.available&N57_DRIVE_MASK)==N57_DRIVE_MASK){
+   static const unsigned usual[]={N57_RPM,N57_BOOST,N57_POWER,N57_TORQUE,N57_OIL,N57_COOLANT};
+   assert(count==6 && !memcmp(ids,usual,sizeof usual));
+  }
+  all=n57_needed(&m);
+  for(k=0;k<count;k++)assert(m.available&N57_BIT(ids[k]) && (ids[k]>=N57_BOOST || all&N57_BIT(ids[k])));
+  for(l=0;l<N57_LAYOUTS;l++){
+   unsigned drawn=0;unsigned long h=2166136261UL;
+   m.layout=l;n57_ui_update(ui,&m,1000);lv_refr_now(display);opaque();fits(ui->screen);
+   for(k=0;k<N57_SIGNALS;k++)if(ui->values[k]){
+    ++drawn;assert(m.available&N57_BIT(k) && strcmp(lv_label_get_text(ui->values[k]),"--"));
+   }
+   assert(drawn==(l==3 && count>3?3:count));
+   for(k=0;k<width*height*4;k++)h=(h^pixels[k])*16777619UL&0xffffffffUL;
+   hash[l]=h;
+   /* Up/down must show something else (one signal alone: dial or bar). */
+   if(l && count>1)assert(hash[l]!=hash[l-1]);
+   if(!l && count<=1)assert(ui->gauge[0]);
+   if(!strcmp(e->name,"N62_TUE2") || !strcmp(e->name,"D50M47A") || !strcmp(e->name,"MSS60") || !strcmp(e->name,"ME9K_NG4") || !strcmp(e->name,"MSD85")){
+    snprintf(name,sizeof name,"out/preview/partial-%s-%u-%u.ppm",e->name,l,width);image(name);
+   }
+  }
+  ++shown;
+ }
+ printf("driving: %u engines x %u layouts at %u\n",shown,(unsigned)N57_LAYOUTS,width);assert(shown>=80);
 }
 int main(int argc,char **argv){
  lv_disp_draw_buf_t buffer;lv_disp_drv_t drv;lv_disp_t *display;lv_color_t *draw;
@@ -71,6 +133,7 @@ int main(int argc,char **argv){
   m.layout=0;assert(n57_key(&m,10,1,1)==N57_CMD_NONE && m.layout==1 && m.page==N57_DRIVE);
   n57_key(&m,9,1,1);n57_key(&m,9,1,1);assert(m.layout==3);m.layout=0;
  }
+ engines_drive(display,&ui);
  {/* Petrol: the DPF slot becomes the petrol page */
   N57Model g;n57_init(&g,1);strcpy(g.identity,"DME / MSD80 N53/N54");
   for(i=0;i<20;i++){n57_demo(&g,i*1000u);n57_tick(&g,i*1000u);}
@@ -132,7 +195,7 @@ int main(int argc,char **argv){
   for(known=0;known<2;known++){
    assert(n57_ui_init(&quiet,(int)width,(int)height)==0);
    n57_init(&m,0);n57_available(&m,known?N57_BIT(N57_RPM)|N57_BIT(N57_COOLANT)|N57_BIT(N57_OIL):0);m.live_only=1;
-   if(known)m.page=N57_DRIVE;
+   if(known){m.page=N57_DRIVE;n57_sample(&m,N57_RPM,2400,1000,N57_DIAG);} /* the first value shows the needle: whole dial */
    n57_ui_update(&quiet,&m,1000);lv_refr_now(display);sent=presents=0;
    for(i=0;i<20;i++){n57_ui_update(&quiet,&m,1000+i*33u);lv_refr_now(display);}
    assert(!presents && !sent);

@@ -25,6 +25,7 @@ Runs as a [CFW](https://github.com/josemalm32/cic-plugin-framework) app on BMW E
 ## Driving layouts
 
 Move the controller up or down on the Driving page to switch layouts. The choice is remembered.
+Engines without boost, torque or oil temperature show other signals they do have in their place.
 
 | Gauges | Digital |
 | --- | --- |

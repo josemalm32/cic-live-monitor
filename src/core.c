@@ -230,9 +230,23 @@ int n57_key(N57Model *m,unsigned key,unsigned steps,unsigned pressed)
  return N57_CMD_NONE;
 }
 
+unsigned n57_drive_signals(const N57Model *m,unsigned ids[N57_DRIVE_SLOTS])
+{
+ /* The usual six, then the replacements for those the engine does not have. */
+ static const unsigned order[]={N57_RPM,N57_BOOST,N57_POWER,N57_TORQUE,N57_OIL,N57_COOLANT,
+  N57_MAP,N57_MAF,N57_IAT,N57_THROTTLE,N57_IGNITION,N57_PEDAL,N57_RAIL,N57_EGT};
+ unsigned i,count=0;
+ for(i=0;i<sizeof order/sizeof *order && count<N57_DRIVE_SLOTS;i++){
+  if(!(m->available & N57_BIT(order[i])))continue;
+  if(order[i]==N57_MAP && (m->available & N57_BIT(N57_BOOST)))continue; /* same reading twice */
+  ids[count++]=order[i];
+ }
+ return count;
+}
+
 N57Mask n57_needed(const N57Model *m)
 {
- static const unsigned drive[]={N57_RPM,N57_BOOST,N57_POWER,N57_TORQUE,N57_OIL,N57_COOLANT};
+ unsigned drive[N57_DRIVE_SLOTS],shown;
  static const unsigned engine[]={N57_MAP,N57_BOOST_TARGET,N57_RAIL,N57_RAIL_TARGET,N57_IAT,N57_MAF,N57_INJECTION,N57_PEDAL,
   N57_CORR1,N57_CORR2,N57_CORR3,N57_CORR4,N57_CORR5,N57_CORR6};
  static const unsigned dpf[]={N57_REGEN,N57_SOOT,N57_ASH,N57_DPF_DIFF,N57_EGT,N57_EGT_DPF,N57_REGEN_DISTANCE,
@@ -241,7 +255,7 @@ N57Mask n57_needed(const N57Model *m)
  N57Mask mask=0;unsigned i;
 #define NEED(id) mask|=N57_BIT(id)
  switch(m->page){
- case N57_DRIVE:for(i=0;i<sizeof drive/sizeof *drive;i++)NEED(drive[i]);break;
+ case N57_DRIVE:shown=n57_drive_signals(m,drive);for(i=0;i<shown;i++)NEED(drive[i]);break;
  case N57_ENGINE:for(i=0;i<sizeof engine/sizeof *engine;i++)NEED(engine[i]);break;
  case N57_DPF:for(i=0;i<sizeof dpf/sizeof *dpf;i++)NEED(dpf[i]);break;
  case N57_CHARTS:for(i=0;i<3;i++)if(m->favorites[i]<N57_SIGNALS)NEED(m->favorites[i]);break;

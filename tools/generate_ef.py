@@ -42,6 +42,9 @@ LABEL_MAP.update({'INJVLV_QFBCCYL[%d]'%i:20+i for i in range(6)})
 # CSV export only (34, 35): filtered and uncorrected DPF pressure drop, to compare with ISTA.
 EXPORT_ONLY={'EXH_PFLTPPFLTDIFF':34,'EXH_PPFLTDIFF':35}
 LABEL_MAP.update(EXPORT_ONLY)
+# Per ECU: results of a job that is read anyway. Ignition and throttle of the N62 TU (issue 11).
+# Its oil temperature is only in STATUS_MESSWERTE_OEL, which needs service 30: not read.
+EXTRA={'N62_TUE2':{'STAT_ZWOUT_WERT':26,'STAT_WDKBA_WERT':29}}
 WIDTH={'char':1,'int':2,'integer':2,'long':4,'byte':1,'word':2}
 OUT=BASE/'profiles'
 def factor(sig,unit):
@@ -153,7 +156,7 @@ def generate(item):
             return values
         for key in rec:
             if not key.endswith('_WERT'):continue
-            sig=RESULTS.get(key)
+            sig=RESULTS.get(key,EXTRA.get(ecu,{}).get(key))
             if desired and desired[0]==key:sig=desired[1]
             if sig is None or sig in signals or (not diesel and (12<=sig<=18 or sig in (34,35))) or (diesel and sig in PETROL):continue
             if four and sig in (24,25):continue

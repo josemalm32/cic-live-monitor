@@ -8,8 +8,8 @@ The D73N57B0 dde.profile includes the original 1A80 response. Its measurement de
 ## 0.4.0 profile coverage
 
 The host suite selects 85 profiles across 182 ECU identifiers and checks the address,
-protocol and signal masks. The LVGL host renders cover petrol and diesel layouts at
-800 and 1280 pixels. Both SH4 packages include the same live-data definitions.
+protocol and signal masks. The LVGL host test draws the Driving page of every profile in
+its four layouts at 800 and 1280 pixels. Both SH4 packages include the same live-data definitions.
 
 To rebuild the catalog, prepare the pinned EdiabasLib reference and place the
 BMW Diagnostics checkout next to this repository. The generator reads local PRGs

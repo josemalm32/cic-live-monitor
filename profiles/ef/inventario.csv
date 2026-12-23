@@ -86,7 +86,7 @@ E65;N73_R0;Motorelektronik ME 9 12 Zylinder N73 Master;KWP;12;3052;0011;Candidat
 E65;N73TU_R0;Motorelektronik ME 9 12 Zylinder N73 Master TUE;KWP;12;3434;0001;Candidato de banco;4;RPM, Refrigerante, Admision, Caudal
 E65;ME9N62_2;Motorelektronik ME 9 8 Zylinder N62 OBD05;KWP;12;3451;0020;Candidato de banco;4;RPM, Refrigerante, Admision, Caudal
 E65;N62_TUE;Motorelektronik ME 9 8 Zylinder N62 TUE;KWP;12;3551;0020;Candidato de banco;4;RPM, Refrigerante, Admision, Caudal
-E65;N62_TUE2;Motorelektronik ME 9 8 Zylinder N62 TUE2;KWP;12;3751;0020;Candidato de banco;4;RPM, Refrigerante, Admision, Caudal
+E65;N62_TUE2;Motorelektronik ME 9 8 Zylinder N62 TUE2;KWP;12;3751;0020;Candidato de banco;6;RPM, Refrigerante, Admision, Caudal, Encendido, Mariposa
 E65;D63MM670;Dieselelektronik DDE 6 8 Zylinder M67 TU Master;KWP;12;4C54;0010;Candidato de banco;15;RPM, Refrigerante, Aceite, MAP, Atmosferica, Par, ObjetivoTurbo, Rail, ObjetivoRail, Admision, Caudal, Inyeccion, DiferencialDPF, Hollin, Ceniza
 E65;D63MM670;Dieselelektronik DDE 6 8 Zylinder M67 TU Master;KWP;12;4C54;0011;Candidato de banco;15;RPM, Refrigerante, Aceite, MAP, Atmosferica, Par, ObjetivoTurbo, Rail, ObjetivoRail, Admision, Caudal, Inyeccion, DiferencialDPF, Hollin, Ceniza
 E65;D51SM670;Dieselelektronik DDE 5 8 Zylinder M67 Slave;KWP;13;30303541;0010;Candidato de banco;14;RPM, Refrigerante, MAP, Atmosferica, ObjetivoTurbo, Rail, ObjetivoRail, Admision, Caudal, Inyeccion, Escape, EntradaDPF, DiferencialDPF, Hollin

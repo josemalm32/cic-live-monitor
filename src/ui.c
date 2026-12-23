@@ -83,7 +83,7 @@ static void card(N57Ui *u,unsigned id,int x,int y,int w,int h)
  u->value_fonts[id]=h<90?&lv_font_montserrat_28:&lv_font_montserrat_40;
 }
 
-static void meter(N57Ui *u,unsigned index,unsigned signal,int x,int y,int size,int max);
+static void meter(N57Ui *u,const N57Model *m,unsigned index,unsigned signal,int x,int y,int size);
 /* Level bar under a value: 0..1000 of [min,max]; colour zones for RPM. */
 static void level(N57Ui *u,lv_obj_t *p,unsigned id,int x,int y,int w,int h,float min,float max)
 {
@@ -123,42 +123,78 @@ static void bar_card(N57Ui *u,const N57Model *m,unsigned id,int x,int y,int w,in
        id==N57_TORQUE?(float)(n57_definition[id].max*0.8):id==N57_OIL || id==N57_COOLANT?130.0f:(float)n57_definition[id].max));
  if(id==N57_OIL || id==N57_COOLANT)u->bar_min[id]=40.0f;
 }
-static void drive_layout(N57Ui *u,const N57Model *m,int top,int bottom)
+/* Dial scales. Boost is drawn in hundredths of a bar: LVGL meters are integer. */
+typedef struct {int min,max,edge[2];unsigned zone[3];float scale;} Dial;
+static void dial_scale(const N57Model *m,unsigned id,Dial *d)
 {
- int w=u->width,gap=10,left=24,span=w-48,hh=bottom-top;
- switch(m->layout){
- case 1:{ /* Digital: large RPM with shift bar, boost, four small cards */
-  int big=hh*58/100;
-  bar_card(u,m,N57_RPM,left,top,span*62/100,big);
-  bar_card(u,m,N57_BOOST,left+span*62/100+gap,top,span*38/100-gap,big);
-  card(u,N57_POWER,left,top+big+gap,span/4-gap,hh-big-gap);
-  card(u,N57_TORQUE,left+span/4,top+big+gap,span/4-gap,hh-big-gap);
-  card(u,N57_OIL,left+span/2,top+big+gap,span/4-gap,hh-big-gap);
-  card(u,N57_COOLANT,left+span*3/4,top+big+gap,span/4,hh-big-gap);
-  break;}
- case 2:{ /* Bars: six level bars */
-  static const unsigned ids[]={N57_RPM,N57_BOOST,N57_POWER,N57_TORQUE,N57_OIL,N57_COOLANT};unsigned i;
-  int cw=(span-gap)/2,ch=(hh-2*gap)/3;
-  for(i=0;i<6;i++)bar_card(u,m,ids[i],left+(int)(i%2)*(cw+gap),top+(int)(i/2)*(ch+gap),cw,ch);
-  break;}
- case 3:{ /* Minimal: three large numbers */
-  static const unsigned ids[]={N57_RPM,N57_BOOST,N57_POWER};unsigned i;int cw=(span-2*gap)/3;
-  for(i=0;i<3;i++)bar_card(u,m,ids[i],left+(int)i*(cw+gap),top,cw,hh-gap);
-  break;}
- default:{
-  int size=bottom-top-86;if(size>w*34/100)size=w*34/100;
-  meter(u,0,N57_RPM,w*4/100,top,size,!strncmp(m->identity,"DME / ",6)?10000:6000);
-  meter(u,1,N57_BOOST,w*38/100,top,size,300);
-  card(u,N57_POWER,w*73/100,top,w*24/100,(bottom-top-14)/2);
-  card(u,N57_TORQUE,w*73/100,top+(bottom-top)/2,w*24/100,(bottom-top-14)/2);
-  card(u,N57_OIL,w*4/100,bottom-72,w*30/100,68);
-  card(u,N57_COOLANT,w*38/100,bottom-72,w*30/100,68);
-  }
+ static const Dial boost={0,300,{180,255},{CYAN,AMBER,RED},100.0f};
+ static const Dial temperature={40,140,{70,120},{CYAN,GREEN,RED},1.0f};
+ if(id==N57_RPM){
+  d->min=0;d->max=!strncmp(m->identity,"DME / ",6)?10000:6000;
+  d->edge[0]=d->max*60/100;d->edge[1]=d->max*85/100;
+  d->zone[0]=GREEN;d->zone[1]=AMBER;d->zone[2]=RED;d->scale=1.0f;
+ }else *d=id==N57_BOOST?boost:temperature;
+}
+static void drive_bars(N57Ui *u,const N57Model *m,const unsigned *ids,unsigned count,int top,int bottom)
+{
+ int gap=10,left=24,span=u->width-48;unsigned i,rows=(count+1)/2;
+ int cw=(span-gap)/2,ch=(bottom-top-((int)rows-1)*gap)/(int)rows;
+ for(i=0;i<count;i++) /* an odd last bar takes the whole row */
+  bar_card(u,m,ids[i],left+(int)(i%2)*(cw+gap),top+(int)(i/2)*(ch+gap),i%2==0 && i+1==count?span:cw,ch);
+}
+static void drive_gauges(N57Ui *u,const N57Model *m,const unsigned *ids,unsigned count,int top,int bottom)
+{
+ static const unsigned dials[]={N57_RPM,N57_BOOST,N57_COOLANT,N57_OIL};
+ unsigned dial[2],cards[N57_DRIVE_SLOTS],nd=0,nc=0,i,j;int w=u->width,size,under;
+ for(i=0;i<4 && nd<2;i++)for(j=0;j<count;j++)if(ids[j]==dials[i]){dial[nd++]=dials[i];break;}
+ if(!nd){drive_bars(u,m,ids,count,top,bottom);return;}
+ for(j=0;j<count;j++)if(ids[j]!=dial[0] && (nd<2 || ids[j]!=dial[1]))cards[nc++]=ids[j];
+ under=nd==2 && nc>2; /* cards below the dials, once the column on the right is full */
+ size=bottom-top-(under?86:14);if(size>w*34/100)size=w*34/100;
+ if(!nc){
+  for(i=0;i<nd;i++)meter(u,m,i,dial[i],w*(int)(2*i+1)/(int)(2*nd)-size/2,top,size);
+  return;
+ }
+ for(i=0;i<nd;i++)meter(u,m,i,dial[i],w*(i?38:4)/100,top,size);
+ if(nd==2){
+  int half=(bottom-top)/2;
+  if(nc==1)card(u,cards[0],w*73/100,top,w*24/100,bottom-top-14);
+  else for(i=0;i<2;i++)card(u,cards[i],w*73/100,top+(int)i*half,w*24/100,(bottom-top-14)/2);
+  if(nc==3)card(u,cards[2],w*4/100,bottom-72,w*64/100,68);
+  else if(nc>3)for(i=2;i<4;i++)card(u,cards[i],w*(i==2?4:38)/100,bottom-72,w*30/100,68);
+ }else{ /* one dial: the cards share the rest of the screen */
+  unsigned cols=nc>2?2u:1u,rows=(nc+cols-1)/cols;int x=w*40/100,cw=w*57/100/(int)cols,ch=(bottom-top-4)/(int)rows;
+  for(i=0;i<nc;i++)card(u,cards[i],x+(int)(i%cols)*cw,top+(int)(i/cols)*ch,
+                        cols==2 && i%2==0 && i+1==nc?2*cw-10:cw-10,ch-10);
  }
 }
-static void meter(N57Ui *u,unsigned index,unsigned signal,int x,int y,int size,int max)
+static void drive_layout(N57Ui *u,const N57Model *m,const unsigned *ids,unsigned count,int top,int bottom)
 {
+ int gap=10,left=24,span=u->width-48,hh=bottom-top;unsigned i;
+ switch(m->layout){
+ case 1:{ /* Digital: large RPM with shift bar, a second bar, up to four small cards */
+  int big=count>2?hh*58/100:hh-gap,first=count>1?span*62/100:span,n=(int)count-2;
+  bar_card(u,m,ids[0],left,top,first,big);
+  if(count>1)bar_card(u,m,ids[1],left+first+gap,top,span*38/100-gap,big);
+  for(i=2;i<count;i++){
+   int k=(int)i-2;
+   card(u,ids[i],left+span*k/n,top+big+gap,span/n-(k+1<n?gap:0),hh-big-gap);
+  }
+  break;}
+ case 2:drive_bars(u,m,ids,count,top,bottom);break;
+ case 3:{ /* Minimal: up to three large numbers */
+  int n=count<3?(int)count:3,cw=(span-(n-1)*gap)/n;
+  for(i=0;i<(unsigned)n;i++)bar_card(u,m,ids[i],left+(int)i*(cw+gap),top,cw,hh-gap);
+  break;}
+ default:drive_gauges(u,m,ids,count,top,bottom);
+ }
+}
+static void meter(N57Ui *u,const N57Model *m,unsigned index,unsigned signal,int x,int y,int size)
+{
+ Dial d;
  lv_meter_scale_t *scale;lv_obj_t *o=lv_meter_create(u->screen);u->gauge[index]=o;
+ dial_scale(m,signal,&d);u->gauge_id[index]=signal;
+ u->dial_min[index]=d.min;u->dial_max[index]=d.max;u->dial_scale[index]=d.scale;
  lv_obj_set_pos(o,x,y);lv_obj_set_size(o,size,size);
  lv_obj_set_style_bg_opa(o,LV_OPA_TRANSP,0);lv_obj_set_style_border_width(o,0,0);
  lv_obj_set_style_pad_all(o,10,0);lv_obj_set_style_text_color(o,lv_color_hex(MUTED),0);
@@ -167,27 +203,30 @@ static void meter(N57Ui *u,unsigned index,unsigned signal,int x,int y,int size,i
  lv_obj_set_style_size(o,16,LV_PART_INDICATOR);lv_obj_set_style_radius(o,LV_RADIUS_CIRCLE,LV_PART_INDICATOR);
  scale=lv_meter_add_scale(o);lv_meter_set_scale_ticks(o,scale,41,2,8,lv_color_hex(LINE));
  lv_meter_set_scale_major_ticks(o,scale,5,3,14,lv_color_hex(TEXT),12);
- lv_meter_set_scale_range(o,scale,0,max,250,145);
+ lv_meter_set_scale_range(o,scale,d.min,d.max,250,145);
  if(signal==N57_BOOST)lv_obj_add_event_cb(o,boost_ticks,LV_EVENT_DRAW_PART_BEGIN,NULL);
  {
   /* Static colour zones: drawn once, the needle repaints only its own area. */
-  static const unsigned zone[]={GREEN,AMBER,RED};static const int edge[]={0,60,85,100};unsigned z;
+  int edge[4];unsigned z;
+  edge[0]=d.min;edge[1]=d.edge[0];edge[2]=d.edge[1];edge[3]=d.max;
   for(z=0;z<3;z++){
-   lv_meter_indicator_t *arc=lv_meter_add_arc(o,scale,8,lv_color_hex(signal==N57_BOOST && !z?CYAN:zone[z]),0);
-   lv_meter_set_indicator_start_value(o,arc,max*edge[z]/100);lv_meter_set_indicator_end_value(o,arc,max*edge[z+1]/100);
+   lv_meter_indicator_t *arc=lv_meter_add_arc(o,scale,8,lv_color_hex(d.zone[z]),0);
+   lv_meter_set_indicator_start_value(o,arc,edge[z]);lv_meter_set_indicator_end_value(o,arc,edge[z+1]);
   }
  }
  u->needle[index]=lv_meter_add_needle_line(o,scale,5,lv_color_hex(HOT),-14);
  u->values[signal]=label(u->screen,"--",x+10,y+size*3/5,size-20,&lv_font_montserrat_48,TEXT);
  u->value_fonts[signal]=&lv_font_montserrat_48;
  lv_obj_set_style_text_align(u->values[signal],LV_TEXT_ALIGN_CENTER,0);
- {lv_obj_t *l=label(u->screen,signal==N57_RPM?"RPM":"TURBO / BAR",x+10,y+size*3/5+49,size-20,&lv_font_montserrat_14,MUTED);
+ {lv_obj_t *l=label(u->screen,signal==N57_BOOST?"TURBO / BAR":n57_definition[signal].name,x+10,y+size*3/5+49,size-20,&lv_font_montserrat_14,MUTED);
+ if(signal!=N57_RPM && signal!=N57_BOOST)caps(l);
  lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);}
 }
 static void build_page(N57Ui *u,const N57Model *m)
 {
  int w=u->width,h=u->height,top=8,bottom=h-50;unsigned i,tabs=0,tab=0;
  lv_obj_clean(u->screen);memset(u->values,0,sizeof u->values);memset(u->gauge,0,sizeof u->gauge);
+ memset(u->needle,0,sizeof u->needle);
  memset(u->value_fonts,0,sizeof u->value_fonts);memset(u->bars,0,sizeof u->bars);
  memset(u->seg,0,sizeof u->seg);u->seg_count=u->seg_lit=0;
  memset(u->series,0,sizeof u->series);u->chart=NULL;u->fps=NULL;u->detail=NULL;u->page=m->page;u->detail_id=m->detail;
@@ -202,15 +241,15 @@ static void build_page(N57Ui *u,const N57Model *m)
   if(m->page==i){bar(p,0,36,w/(int)tabs-6,3,HOT);lv_obj_set_style_radius(lv_obj_get_child(p,-1),0,0);}
  }
 
- if(m->page==N57_DRIVE && (m->available&N57_DRIVE_MASK)==N57_DRIVE_MASK){
-  drive_layout(u,m,top,bottom);
+ if(m->page==N57_DRIVE){
+  unsigned ids[N57_DRIVE_SLOTS],count=n57_drive_signals(m,ids);
+  if(count)drive_layout(u,m,ids,count,top,bottom);
  }else if(m->page<=N57_DPF){
-  static const unsigned drive[]={N57_RPM,N57_BOOST,N57_POWER,N57_TORQUE,N57_OIL,N57_COOLANT};
   static const unsigned engine[]={N57_MAP,N57_BOOST_TARGET,N57_RAIL,N57_RAIL_TARGET,N57_IAT,N57_MAF,N57_INJECTION,N57_PEDAL,N57_CORR1,N57_CORR2,N57_CORR3,N57_CORR4,N57_CORR5,N57_CORR6};
   static const unsigned dpf[]={N57_REGEN,N57_SOOT,N57_ASH,N57_DPF_DIFF,N57_EGT,N57_EGT_DPF,N57_REGEN_DISTANCE,
    N57_IGNITION,N57_LAMBDA1,N57_LAMBDA2,N57_THROTTLE,N57_WASTEGATE,N57_FUEL_LOW};
-  const unsigned *list=m->page==N57_DRIVE?drive:m->page==N57_ENGINE?engine:dpf;
-  unsigned ids[14],count=0,n=m->page==N57_DRIVE?6u:m->page==N57_ENGINE?14u:13u;
+  const unsigned *list=m->page==N57_ENGINE?engine:dpf;
+  unsigned ids[14],count=0,n=m->page==N57_ENGINE?14u:13u;
   for(i=0;i<n && count<14u;i++)if(m->available>>list[i]&1u)ids[count++]=list[i];
   if(!count)return;
   {
@@ -443,9 +482,11 @@ void n57_ui_update(N57Ui *u,const N57Model *m,uint32_t now)
  }
  if(u->gauge[0]){
   unsigned g;
-  for(g=0;g<2;g++){
-   unsigned id=g?N57_BOOST:N57_RPM;int valid=n57_valid(m,id,now),value,cached;
-   float target=valid?(g?(float)m->sample[id].value*100.0f:(float)m->sample[id].value):0.0f;
+  for(g=0;g<2 && u->gauge[g];g++){
+   unsigned id=u->gauge_id[g];int valid=n57_valid(m,id,now),value,cached;
+   float target=valid?(float)m->sample[id].value*u->dial_scale[g]:0.0f;
+   if(target<(float)u->dial_min[g])target=(float)u->dial_min[g];
+   if(target>(float)u->dial_max[g])target=(float)u->dial_max[g];
    /* Ease toward the latest sample: ECU data arrives at ~10 Hz, the needle moves every frame. */
    if(u->needle_value[g]<0 || !valid || !u->ease)u->needle_shown[g]=target;
    else {

@@ -2,6 +2,16 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## Unreleased
+
+- The four Driving layouts work on every engine with a Driving page. They needed RPM, boost, power, torque, oil and
+  coolant all at once; without one of them the page fell back to plain cards and changing the layout did nothing.
+  Missing signals are replaced by others the engine has (manifold pressure, air flow, intake, throttle, ignition,
+  accelerator, rail, exhaust) and the free space is shared out.
+- Without boost, the second dial shows coolant or oil temperature.
+- N62 TU (`N62_TUE2`): ignition advance and throttle, taken from the reply that was already read. It adds the Petrol
+  page. Oil temperature is not read: the ECU only gives it through service 30, which this app does not send.
+
 ## 0.5.9 - Several values per request
 
 - The values on screen are read together, up to eight reads per request, so they refresh several times faster. It
