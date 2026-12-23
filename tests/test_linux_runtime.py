@@ -440,9 +440,144 @@ while True:
         if errors:raise errors[0]
         self.assertIn('ECU index=0F17B0 profile=D73N57E0',text)
         self.assertEqual(requests.count('224517'),1,text)              # direct read asked once
-        self.assertGreater(requests.count('2c01f30345170102'),1,text)  # then always through F303
+        self.assertGreaterEqual(requests.count('2c01f30345170102'),1,text)  # then through F303, alone and with others
+        self.assertTrue(any(len(q)>16 and '45170102' in q for q in requests if q.startswith('2c01f303')),text)
+        self.assertFalse(any(len(q)>16 and '42320102' in q for q in requests),'a missing value joined a group')
         self.assertEqual(requests.count('2c01f30342320102'),2,text)    # pedal: disabled after two refusals
         self.assertIn('disabled',text)
         self.assertEqual(requests.count('22f150'),1,'the session was dropped\n'+text)
+
+    def test_missed_replies_keep_the_session_and_never_mix_values(self):
+        """E92 N55 (MEVD176K), 2026-12-22: single replies are missed. Every block is read as 21 F0 -> 61 F0,
+        so a late reply looks like the answer to the next job."""
+        session=self.out/'missed';session.mkdir();data=self.out/'missed-data';data.mkdir()
+        ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
+        blocks={'02420101':'6400','02420501':'3000','02440201':'00b8','02460001':'0400','01580e01':'14','02588901':'1000'}
+        ident='5a80'+'00'*8+'000159512012'+'00'*44
+        state={'connections':0,'idents':[],'reads':0,'faults':[],'defined':[]};errors=[];done=threading.Event()
+        server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2)
+        def packet(body):return struct.pack('>H',len(body)+2)+body
+        def exact(c,n):
+            out=b''
+            while len(out)<n:
+                part=c.recv(n-len(out))
+                if not part:raise EOFError
+                out+=part
+            return out
+        def serve():
+            try:
+                while not done.is_set():
+                    try:c,_=server.accept()
+                    except socket.timeout:continue
+                    state['connections']+=1;state['idents'].append(0);block=None
+                    with c:
+                        c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004000006f7')))
+                        try:
+                            while True:
+                                body=exact(c,struct.unpack('>H',exact(c,2))[0]-2)
+                                if body[:2]==b'\x01\x00':            # registered: farewell of the previous session
+                                    c.sendall(packet(bytes.fromhex('02db000002000a000c0000')));continue
+                                if body[:2]!=b'\x02\xdb':continue
+                                q=body[12:].hex();head=bytes([2,0xdb,0,0,6,0xf7,0,0x50])
+                                def reply(h):c.sendall(packet(head+bytes([0x0c,0,0x12,0xf7])+bytes.fromhex(h)))
+                                if q=='1a80':state['idents'][-1]+=1;reply(ident)
+                                elif q=='2cf004':reply('6cf0')
+                                elif q.startswith('2cf002'):
+                                    entries=[q[i:i+12] for i in range(4,len(q),12)];state['defined'].append(len(entries))
+                                    block=''.join(blocks[e[4:]] for e in entries);reply('6cf0')
+                                elif q=='224000':reply('7f2212')
+                                elif q=='21f0':
+                                    state['reads']+=1;r=state['reads']
+                                    if r==8:state['faults'].append('lost')
+                                    elif r==14:state['faults'].append('late');time.sleep(2.4);reply('61f0'+block)
+                                    elif r==20:state['faults'].append('most');c.sendall(packet(head+bytes([0x0f,0,0x20])))
+                                    elif r==26:state['faults'].append('closed');break
+                                    else:reply('61f0'+block)
+                        except (EOFError,ConnectionError):pass
+            except Exception as e:errors.append(e)
+        thread=threading.Thread(target=serve,daemon=True);thread.start()
+        log=open(self.out/'missed.log','w+b')
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],
+                                 stdout=subprocess.DEVNULL,stderr=log)
+        values={};blanked=[]
+        try:
+            deadline=time.monotonic()+40
+            while time.monotonic()<deadline and state['reads']<40:
+                try:p=ui.recv(256).decode().split()
+                except socket.timeout:continue
+                if p[1]=='S':values.setdefault(int(p[2]),set()).add(float(p[3]))
+                elif p[1]=='X' and int(p[2]) in values:blanked.append(int(p[2]))
+        finally:
+            process.terminate();process.wait(timeout=20);done.set();thread.join(4);server.close();ui.close()
+            log.seek(0);text=log.read().decode(errors='replace');log.close()
+        if errors:raise errors[0]
+        self.assertEqual(state['faults'],['lost','late','most','closed'],text)
+        self.assertGreaterEqual(state['reads'],40,text)
+        self.assertEqual(state['connections'],2,'only the closed connection is reopened\n'+text)
+        self.assertEqual(state['idents'][0],4,text)                    # identification and one per missed reply
+        self.assertEqual({k:values.get(k) for k in (2,3,4)},{2:{90.0},3:{960.0},4:{1000.0}},text)
+        self.assertEqual(blanked,[],text)
+        self.assertEqual(state['defined'][:7],[1]*6+[6],'read alone once, then together')
+        self.assertEqual(set(state['defined'][6:]),{6},text)
+        self.assertLess(len(state['defined']),state['reads']-15,'the block is defined again for every read')
+        self.assertNotIn('open failed',text);self.assertIn('MOST error 20',text)
+
+    def test_values_per_request_follow_what_the_ecu_accepts(self):
+        """E90 diesel (D73N57B0): 2C 10 <id>... answers the values in order. This one refuses more than eight ids."""
+        session=self.out/'ids';session.mkdir();data=self.out/'ids-data';data.mkdir()
+        ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
+        ids={'1881':'0e10','0005':'7d','0458':'4650','0454':'0000','0c1c':'8000','076d':'4000','07d1':'6400'}
+        requests=[];errors=[];done=threading.Event()
+        server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2)
+        def packet(body):return struct.pack('>H',len(body)+2)+body
+        def exact(c,n):
+            out=b''
+            while len(out)<n:
+                part=c.recv(n-len(out))
+                if not part:raise EOFError
+                out+=part
+            return out
+        def serve():
+            try:
+                while not done.is_set():
+                    try:c,_=server.accept()
+                    except socket.timeout:continue
+                    with c:
+                        c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004000006f7')))
+                        try:
+                            while True:
+                                body=exact(c,struct.unpack('>H',exact(c,2))[0]-2)
+                                if body[:2]!=b'\x02\xdb':continue
+                                q=body[12:].hex();requests.append(q);asked=[q[i:i+4] for i in range(4,len(q),4)]
+                                if q=='1a80':h='5a80'+'00'*8+'001057440000'+'00'*44
+                                elif q[:4]=='2c10':h='7f2c31' if len(asked)>8 else '6c10'+''.join(ids.get(i,'2000') for i in asked)
+                                else:h='7f%s11'%q[:2]
+                                c.sendall(packet(bytes([2,0xdb,0,0,6,0xf7,0,0x50,0x0c,0,0x12,0xf7])+bytes.fromhex(h)))
+                        except (EOFError,ConnectionError):pass
+            except Exception as e:errors.append(e)
+        thread=threading.Thread(target=serve,daemon=True);thread.start()
+        log=open(self.out/'ids.log','w+b')
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],
+                                 stdout=subprocess.DEVNULL,stderr=log)
+        values={}
+        try:
+            deadline=time.monotonic()+12
+            while time.monotonic()<deadline:
+                try:p=ui.recv(256).decode().split()
+                except socket.timeout:continue
+                if p[1]=='S':values.setdefault(int(p[2]),set()).add(round(float(p[3]),1))
+                elif p[1]=='P':values.setdefault(0,set()).add(round(float(p[2]),1))
+        finally:
+            process.terminate();process.wait(timeout=4);done.set();thread.join(2);server.close();ui.close()
+            log.seek(0);text=log.read().decode(errors='replace');log.close()
+        if errors:raise errors[0]
+        self.assertIn('profile=D73N57B0',text)
+        self.assertEqual(requests.count('1a80'),1,'the session was dropped\n'+text)
+        self.assertEqual({k:values.get(k) for k in (0,1,2,4)},{0:{1800.0},1:{85.0},2:{80.0},4:{1000.0}},text)
+        sizes=[(len(q)-4)//4 for q in requests if q[:4]=='2c10']
+        self.assertEqual(sum(n>8 for n in sizes),1,'one refusal is enough\n'+text)
+        self.assertIn('values per request limited to 4',text)
 
 if __name__=='__main__':unittest.main()

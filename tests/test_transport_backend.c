@@ -143,6 +143,23 @@ int main(void)
   assert(n57_job_read(&s,&p,0,values,&r)==1 && r.nrc==0x31 && s.opened); /* the definition itself is refused */
  }
  n57_session_close(&s);
+ {
+  /* A missed reply keeps a session with sync; the late reply is dropped before the next query. */
+  static const unsigned char rd[]={0x21,0xf0},rp[]={0x61,0xf0},late[]={0x61,0xf0,0x11,0x11},good[]={0x61,0xf0,0x22,0x22};
+  static const unsigned char id[]={0x5a,0x80,1,2};
+  for(i=0;i<2;i++){
+   start(&s,&b);s.sync=1;if(i){b.count=1;b.results[0]=N57_RECEIVE_ERROR;}
+   assert(n57_session_query(&s,rd,2,rp,2,&r)==2 && s.opened && s.stale && !b.closes);
+   b.at=b.count=b.sends=0;add(&b,0x12,0xf4,late,4);add(&b,0x12,0xf4,id,4);add(&b,0x12,0xf4,id,4);add(&b,0x12,0xf4,good,4);
+   assert(!n57_session_query(&s,rd,2,rp,2,&r) && b.sends==2 && !s.stale && r.bytes[2]==0x22);
+   assert(!memcmp(b.requests[0],"\x1a\x80",2) && !memcmp(b.requests[1],rd,2));
+   n57_session_close(&s);assert(!s.sync && !s.stale);
+  }
+  /* No identification: the job is not sent. A broken connection still closes. */
+  start(&s,&b);s.sync=2;s.stale=1;assert(n57_session_query(&s,rd,2,rp,2,&r)==2 && b.sends==1 && s.opened && s.stale);
+  assert(!memcmp(b.requests[0],"\x22\xf1\x50",3));
+  b.at=0;b.count=1;b.results[0]=-1;assert(n57_session_query(&s,rd,2,rp,2,&r)==-1 && !s.opened && b.closes==1);
+ }
 #ifdef _WIN32
  /* Raw close must not consume another owner's Winsock startup reference. */
  {WSADATA ws;SOCKET sock;assert(!WSAStartup(MAKEWORD(2,2),&ws));

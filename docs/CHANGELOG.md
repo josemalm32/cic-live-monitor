@@ -2,6 +2,23 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.5.9 - Several values per request
+
+- The values on screen are read together, up to eight reads per request, so they refresh several times faster. It
+  applies to KWP petrol (`2C F0`), UDS (`F303`) and KWP diesel (`2C 10`) engines.
+- Each value is read alone once first. One the ECU does not have never joins a group. If the ECU refuses a group or does
+  not answer it twice, groups are halved; the log states it as `values per request limited to`.
+- A value out of range no longer counts as a connection failure. Three in a row closed the session.
+
+## 0.5.8 - A missed reply does not blank the screen
+
+- A reply that does not arrive in time no longer closes the diagnosis session. Before the next read the ECU is asked
+  to identify itself, so a late reply is never taken for another value. The session is reopened after three failed
+  reads in a row.
+- The last values stay on screen until they expire while the connection is recovered.
+- Registry notices of the CIC no longer end or prevent a session.
+- The log states why a MOIP session could not be opened or was lost, and the MOST error code.
+
 ## 0.5.7 - Values refused or answered without the mode
 
 - UDS diesels of the F series: when the ECU refuses a direct read (`22 <did>`, NRC 31), the same value is read

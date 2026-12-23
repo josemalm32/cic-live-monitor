@@ -193,6 +193,8 @@ int main(int argc,char **argv)
  uint32_t now,last_log=0,last_id=0,due[N57_PROFILE_READS],dtc_generation=0;
  /* Per job: times the ECU answered that it does not have it. Kept while the same ECU answers. */
  unsigned char refused[N57_PROFILE_READS],known[64];unsigned known_size=0;
+ /* length: data bytes of each job's own reply, known after its first read. */
+ unsigned char length[N57_PROFILE_READS];N57Group group;unsigned group_limit=N57_GROUP_JOBS,group_failures=0;
  N57Mask need=~(N57Mask)0;unsigned page=0,ready=0,valid_profile=0,next=0,cursor=0,failures=0,retry_ms=0;
  int fd,probe_only,demo,ioc_check,attempted=0,automatic=0;
  unsigned long parent;char *end;
@@ -211,7 +213,7 @@ int main(int argc,char **argv)
  demo=!strcmp(argv[4],"--demo");probe_only=!strcmp(argv[4],"--identify");
  ioc_check=!strcmp(argv[4],"--moip-check");
 #endif
- n57_init(&m,demo);if(!demo)m.available=0;memset(&log,0,sizeof log);memset(due,0,sizeof due);memset(refused,0,sizeof refused);memset(&profile,0,sizeof profile);memset(&control,0,sizeof control);
+ n57_init(&m,demo);if(!demo)m.available=0;memset(&log,0,sizeof log);memset(due,0,sizeof due);memset(refused,0,sizeof refused);memset(length,0,sizeof length);memset(&group,0,sizeof group);memset(&profile,0,sizeof profile);memset(&control,0,sizeof control);
  n57_session_init(&diag);
  strcpy(status,demo?"DEMO - sin conexion al vehiculo":"Falta perfil ECU verificado");
  strcpy(identity,demo?"N57 3.0 / datos simulados":"Sin identificacion verificada");
@@ -298,8 +300,8 @@ int main(int argc,char **argv)
   }
   if(stopped || (unsigned long)getppid()!=parent)break;
   if(ready && !probe_only && !diag.opened){
-   unsigned i;ready=0;last_id=n57_now();
-   for(i=0;i<N57_BOOST;i++)m.sample[i].quality=N57_REJECTED;
+   ready=0;failures=0;last_id=n57_now();
+   /* The last values stay until they expire: a quick reconnection does not blank the screen. */
    strcpy(status,"Conexion ECU perdida / reintentando identificacion");
   }
 #ifndef N57_PRODUCTION
@@ -333,12 +335,14 @@ int main(int argc,char **argv)
     if(probe_only){ready=1;strcpy(status,"Identificacion recibida / perfil aun sin verificar");}
     else if(same || engine_select(&profile,&response,engine,argv[2],argv[3])){
      if(!same){
-      memset(refused,0,sizeof refused);
+      memset(refused,0,sizeof refused);memset(m.sample,0,sizeof m.sample);
+      memset(length,0,sizeof length);memset(&group,0,sizeof group);group_limit=N57_GROUP_JOBS;group_failures=0;
       known_size=response.size<=sizeof known?response.size:0u;memcpy(known,response.bytes,known_size);
      }
      if(!engine)snprintf(identity,sizeof identity,"ECU / %.63s",profile.name);
      m.available=engine_signals(&profile,engine);
      m.live_only=!profile.verified || !profile.dtc.size;
+     diag.sync=kwp?1u:2u;group.defined=0;
      automatic=0;ready=1;strcpy(status,"ECU identificada / valores de solo lectura");
     }else {m.available=0;valid_profile=0;n57_session_close(&diag);strcpy(status,"ECU sin perfil de lectura compatible");}
    }else if(r==1)snprintf(status,sizeof status,"ECU rechazo la peticion (NRC=%02X)",response.nrc);
@@ -348,21 +352,52 @@ int main(int argc,char **argv)
    else if(r==2)strcpy(status,response.ack?"HSFZ ACK recibido / sin respuesta ECU":"Sin ACK ni respuesta valida");
    else strcpy(status,"Error de conexion o respuesta invalida / ver log CFW");
   }else if(ready && !probe_only){
-   unsigned checked;
+   unsigned checked,wanted[N57_PROFILE_READS],j,i;
    /* Export-only channels are read just while the CSV log runs. */
    N57Mask readable=m.available|(m.logging?N57_EXPORT_MASK:0);
+   /* Read only what is on screen; with the CSV log on every signal is recorded. */
+   for(j=0;j<profile.job_count;j++)wanted[j]=0xffffffffu;
+   for(i=0;i<profile.count;i++){
+    unsigned ms;j=profile.reads[i].job;
+    if(refused[j]>=2u || !(readable & N57_BIT(profile.reads[i].signal)) ||
+       !(m.logging || (need & N57_BIT(profile.reads[i].signal))))continue;
+    ms=n57_interval(profile.reads[i].signal,page);if(ms<wanted[j])wanted[j]=ms;
+   }
    for(checked=0;checked<profile.job_count;checked++){
-    unsigned at=(next+checked)%profile.job_count,i,interval=0xffffffffu;
-    if(refused[at]>=2u)continue;
-    /* Read only what is on screen; with the CSV log on every signal is recorded. */
-    for(i=0;i<profile.count;i++)if(profile.reads[i].job==at &&
-       (readable & N57_BIT(profile.reads[i].signal)) && (m.logging || (need & N57_BIT(profile.reads[i].signal)))){
-     unsigned ms=n57_interval(profile.reads[i].signal,page);if(ms<interval)interval=ms;
+    unsigned at=(next+checked)%profile.job_count,interval=wanted[at];
+    if(interval!=0xffffffffu && (uint32_t)(now-due[at])>=interval &&
+       n57_group_plan(&profile,at,wanted,length,group_limit,&group)>=2u){
+     double values[N57_PROFILE_READS];unsigned char valid[N57_PROFILE_READS];int r;unsigned fresh=!group.defined;uint32_t stamp;
+     memset(&response,0,sizeof response);
+     r=n57_group_read(&diag,&profile,&group,values,valid,&response);stamp=n57_now();
+     for(i=0;i<group.count;i++)due[group.job[i]]=stamp;
+     next=(at+1u)%profile.job_count;worked=1;
+     if(!r){
+      failures=group_failures=0;
+      for(i=0;i<profile.count;i++)if(valid[i] && (readable>>profile.reads[i].signal&1u))
+       n57_sample(&m,profile.reads[i].signal,values[i],stamp,N57_DIAG);
+      break;
+     }
+     {char operation[40];snprintf(operation,sizeof operation,"group of %u values",group.count);diag_result(operation,r,&response);}
+     group.defined=0;
+     if(r!=1)failures++;
+     /* The ECU may have lost the block or a reply may be missed: once is not a reason to change. */
+     if((r==1 && response.nrc!=0x21 && fresh) || (r<0 && diag.opened) || ++group_failures>=2u){
+      group_limit/=2u;group_failures=0;
+      fprintf(stderr,"[collector %lu] values per request limited to %u\n",(unsigned long)n57_now(),group_limit<2u?1u:group_limit);
+     }
+     if(failures>=3u){n57_session_close(&diag);failures=0;} /* identified again in the next turn */
+     break;
     }
     if(interval!=0xffffffffu && (uint32_t)(now-due[at])>=interval){
      double values[N57_PROFILE_READS];int r;
      memset(&response,0,sizeof response);
      r=n57_job_read(&diag,&profile,at,values,&response);
+     if(profile.jobs[at].step_count)group.defined=0;
+     /* Also when the value was out of range: the reply still tells its size. */
+     if(diag.opened && (!r || r<0) && response.size>profile.jobs[at].read.prefix_size && response.size<=3u+255u &&
+        !memcmp(response.bytes,profile.jobs[at].read.prefix,profile.jobs[at].read.prefix_size))
+      length[at]=(unsigned char)(response.size-profile.jobs[at].read.prefix_size);
      due[at]=n57_now();next=(at+1u)%profile.job_count;
      for(i=0;i<profile.count;i++)if(profile.reads[i].job==at && !r && (readable>>profile.reads[i].signal&1u))
       n57_sample(&m,profile.reads[i].signal,values[i],due[at],N57_DIAG);
@@ -374,7 +409,8 @@ int main(int argc,char **argv)
               response.nrc,converted?"trying dynamic block F303":refused[at]<2u?"one more try":"disabled");
       worked=1;break;
      }
-     failures=r?failures+1u:0u;if(!r)refused[at]=0;
+     /* r<0 with the session open: answered, but the value is out of range. The link is fine. */
+     failures=r && !(r<0 && diag.opened)?failures+1u:0u;if(!r)refused[at]=0;
      if(r && failures<3u){
       char operation[40];snprintf(operation,sizeof operation,"diagnostic job %u (retry)",at);
       diag_result(operation,r,&response);
@@ -382,7 +418,6 @@ int main(int argc,char **argv)
       char operation[32];snprintf(operation,sizeof operation,"diagnostic job %u",at);
       diag_result(operation,r,&response);
       n57_session_close(&diag);ready=0;last_id=n57_now();
-      for(i=0;i<N57_BOOST;i++)m.sample[i].quality=N57_REJECTED;
       strcpy(status,"Trabajo ECU rechazado / reintentando identificacion");
      }
      worked=1;break;

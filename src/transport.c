@@ -77,7 +77,7 @@ void n57_session_close(N57Session *s)
 {
  if(s->opened){
   const N57TransportOps *ops=s->ops;void *ctx=s->context;
-  s->opened=0;s->ops=NULL;s->context=NULL;s->assistant=0;
+  s->opened=0;s->ops=NULL;s->context=NULL;s->assistant=0;s->sync=s->stale=0;
   if(ops){ops->close(ctx);return;}
   close_socket((N57Socket)s->socket);
 #ifdef _WIN32
@@ -200,11 +200,40 @@ static int accept_tas(N57Session *s,unsigned source,unsigned target,const unsign
  if(size>N57_DIAG_BYTES || size!=n-7u)return -1;
  return accept_uds(s,b[4],s->tester,b+7,size,req,prefix,pn,out);
 }
+static int sync_reply(const N57Session *s,const N57DiagFrame *f)
+{
+ return s->sync && f->source==s->target && f->target==s->tester &&
+  (s->sync==1?f->size>2 && !memcmp(f->bytes,"\x5a\x80",2):f->size>3 && !memcmp(f->bytes,"\x62\xf1\x50",3));
+}
+/* The ECU answers in order: once it identifies itself, no reply to an earlier request is
+ * left. Without this a late 6C F0 or data reply would be taken for the next job's.
+ * 0 done, 2 no answer yet, -1 connection lost. */
+static int resync(N57Session *s)
+{
+ static const unsigned char ask[2][3]={{0x1a,0x80,0},{0x22,0xf1,0x50}};
+ unsigned i;uint32_t deadline=clock_ms()+s->response_ms;
+ if(s->ops->send(s->context,s->target,s->tester,ask[s->sync-1u],s->sync==1?2u:3u,deadline))return -1;
+ for(i=0;i<256;i++){
+  N57DiagFrame frame;int received;
+  memset(&frame,0,sizeof frame);received=s->ops->receive(s->context,&frame,deadline);
+  if(received==0 || received==N57_RECEIVE_ERROR)return 2;
+  if(received!=1)return -1;
+  if(sync_reply(s,&frame)){s->stale=0;return 0;}
+ }
+ return -1;
+}
 static int query_raw(N57Session *s,const unsigned char *req,unsigned size,
                      const unsigned char *prefix,unsigned pn,N57Response *out)
 {
- unsigned i;uint32_t total=clock_ms()+s->total_ms,deadline=clock_ms()+s->response_ms;
+ unsigned i;uint32_t total,deadline;
  int result=-1;
+ if(s->stale){
+  result=resync(s);
+  if(result==2)return result;
+  if(result)goto done;
+  result=-1;
+ }
+ total=clock_ms()+s->total_ms;deadline=clock_ms()+s->response_ms;
  if((int32_t)(deadline-total)>0)deadline=total;
  if((int32_t)(deadline-clock_ms())<=0){result=2;goto done;}
  if(s->ops->send(s->context,s->target,s->tester,req,size,deadline))goto done;
@@ -213,7 +242,8 @@ static int query_raw(N57Session *s,const unsigned char *req,unsigned size,
   if((int32_t)(deadline-total)>0)deadline=total;
   if((int32_t)(deadline-clock_ms())<=0){result=2;goto done;}
   memset(&frame,0,sizeof frame);received=s->ops->receive(s->context,&frame,deadline);
-  if(received!=1){result=received==0?2:-1;goto done;}
+  if(received!=1){result=received==0 || received==N57_RECEIVE_ERROR?2:-1;goto done;}
+  if(sync_reply(s,&frame) && !(req[0]==0x1a || (req[0]==0x22 && !memcmp(req,"\x22\xf1\x50",3))))continue; /* late answer to resync() */
   if((int32_t)(deadline-clock_ms())<=0){result=2;goto done;}
   result=accept_uds(s,frame.source,frame.target,frame.bytes,frame.size,req,prefix,pn,out);
   if(result==3){result=2;continue;}
@@ -222,7 +252,9 @@ static int query_raw(N57Session *s,const unsigned char *req,unsigned size,
   goto done;
  }
  result=-1;
-done:n57_session_close(s);return result;
+done:
+ if(result==2 && s->sync){s->stale=1;return result;} /* a missed reply is not a lost connection */
+ n57_session_close(s);return result;
 }
 int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,
                       const unsigned char *prefix,unsigned pn,N57Response *out)
@@ -290,17 +322,23 @@ int n57_query(unsigned port,unsigned target,unsigned tester,const unsigned char 
  if(!rc)rc=n57_session_query(&s,req,size,prefix,pn,out);
  n57_session_close(&s);return rc;
 }
-int n57_job_dynamic(N57Profile *p,unsigned job)
+/* Reply size used by a direct read (22 <did>) of 1..4 data bytes, 0 for any other job. */
+static unsigned direct_size(const N57Profile *p,unsigned job)
 {
- N57Job *j;unsigned i,n=0;
- if(job>=p->job_count)return -1;
- j=&p->jobs[job];
- if(j->step_count || j->read.size!=3 || j->read.request[0]!=0x22 || j->read.request[1]==0xf3)return -1;
+ const N57Job *j=&p->jobs[job];unsigned i,n=0;
+ if(j->step_count || j->read.size!=3 || j->read.request[0]!=0x22 || j->read.request[1]==0xf3)return 0;
  for(i=0;i<p->count;i++)if(p->reads[i].job==job){
   unsigned end=p->reads[i].offset+p->reads[i].width;
   if(end>n)n=end;
  }
- if(n<4 || n>7)return -1; /* 62 <did> and 1..4 data bytes: the reply keeps the same offsets */
+ return n<4 || n>7?0:n;
+}
+int n57_job_dynamic(N57Profile *p,unsigned job)
+{
+ N57Job *j;unsigned i,n;
+ if(job>=p->job_count)return -1;
+ j=&p->jobs[job];n=direct_size(p,job);
+ if(!n)return -1; /* 62 <did> and 1..4 data bytes: the reply keeps the same offsets */
  memset(j->steps,0,sizeof j->steps);
  memcpy(j->steps[0].request,"\x2c\x03\xf3\x03",4);j->steps[0].size=4;
  memcpy(j->steps[0].prefix,"\x6c\x03\xf3\x03",4);j->steps[0].prefix_size=4;
@@ -311,6 +349,106 @@ int n57_job_dynamic(N57Profile *p,unsigned job)
  j->step_count=2;
  memcpy(j->read.request+1,"\xf3\x03",2);memcpy(j->read.prefix+1,"\xf3\x03",2);
  for(i=0;i<p->count;i++)if(p->reads[i].job==job)memcpy(p->reads[i].prefix+1,"\xf3\x03",2); /* checked when decoding */
+ return 0;
+}
+enum {ALONE,BLOCK_F0,BLOCK_F303,IDS_10};
+/* How a job can share a request, and the data bytes it takes there. */
+static unsigned group_kind(const N57Profile *p,unsigned job,unsigned length,unsigned *size)
+{
+ const N57Job *j=&p->jobs[job];unsigned i;
+ *size=length;
+ if(!length)return ALONE;
+ if(j->read.request[0]==0x2c)return IDS_10;
+ if(j->step_count==2 && j->read.request[0]==0x21)return j->steps[1].request[4]==length?BLOCK_F0:ALONE;
+ if(j->step_count==2){
+  unsigned n=0;
+  for(i=7;i<j->steps[1].size;i+=4)n+=j->steps[1].request[i];
+  return n==length?BLOCK_F303:ALONE;
+ }
+ /* Direct reads share F303 on UDS only: the short reads of the KWP profiles have no F303. */
+ i=p->version==3?0u:direct_size(p,job);
+ *size=i?i-3u:0u;
+ return i?BLOCK_F303:ALONE;
+}
+unsigned n57_group_plan(const N57Profile *p,unsigned job,const unsigned *interval,
+                        const unsigned char *length,unsigned limit,N57Group *g)
+{
+ unsigned order[N57_PROFILE_READS],size[N57_PROFILE_READS],i,k,n=0,at=0,kind;N57Group r;
+ if(limit>N57_GROUP_JOBS)limit=N57_GROUP_JOBS;
+ if(job>=p->job_count || limit<2)return 0;
+ kind=group_kind(p,job,length[job],&i);
+ if(kind==ALONE)return 0;
+ for(i=0;i<p->job_count;i++){
+  if(interval[i]==0xffffffffu || group_kind(p,i,length[i],&size[i])!=kind)continue;
+  for(k=n++;k && interval[order[k-1]]>interval[i];k--)order[k]=order[k-1];
+  order[k]=i;
+ }
+ while(at<n && order[at]!=job)at++;
+ if(at==n)return 0;
+ memset(&r,0,sizeof r);
+ for(i=at-at%limit;i<n && r.count<limit;i++){r.job[r.count]=(unsigned char)order[i];r.size[r.count++]=(unsigned char)size[order[i]];}
+ if(r.count<2)return r.count;
+ if(g->count!=r.count || memcmp(g->job,r.job,sizeof r.job) || memcmp(g->size,r.size,sizeof r.size))*g=r;
+ return g->count;
+}
+static int group_define(N57Session *s,const N57Profile *p,const N57Group *g,int kwp,N57Response *r)
+{
+ unsigned char q[N57_REQUEST_BYTES];unsigned i,k,n,at=1;int rc;
+ rc=kwp?n57_session_query(s,(const unsigned char*)"\x2c\xf0\x04",3,(const unsigned char*)"\x6c\xf0",2,r):
+        n57_session_query(s,(const unsigned char*)"\x2c\x03\xf3\x03",4,(const unsigned char*)"\x6c\x03\xf3\x03",4,r);
+ if(rc && !(rc==1 && r->nrc==0x31))return rc; /* 31: nothing defined yet */
+ memcpy(q,kwp?"\x2c\xf0":"\x2c\x01\xf3\x03",kwp?2:4);n=kwp?2u:4u;
+ for(i=0;i<g->count;i++){
+  const N57Job *j=&p->jobs[g->job[i]];const N57Step *a=&j->steps[1];
+  if(kwp){
+   if(n+6u>sizeof q)return -1;
+   memcpy(q+n,a->request+2,6);q[n+1]=(unsigned char)at;n+=6;at+=g->size[i];
+  }else if(j->step_count){
+   k=a->size-4u;if(n+k>sizeof q)return -1;
+   memcpy(q+n,a->request+4,k);n+=k;
+  }else{
+   if(n+4u>sizeof q)return -1;
+   memcpy(q+n,j->read.request+1,2);q[n+2]=1;q[n+3]=g->size[i];n+=4;
+  }
+ }
+ return kwp?n57_session_query(s,q,n,(const unsigned char*)"\x6c\xf0",2,r):
+            n57_session_query(s,q,n,(const unsigned char*)"\x6c\x01\xf3\x03",4,r);
+}
+int n57_group_read(N57Session *s,const N57Profile *p,N57Group *g,double values[N57_PROFILE_READS],
+                   unsigned char valid[N57_PROFILE_READS],N57Response *r)
+{
+ unsigned char q[N57_REQUEST_BYTES],one[3+255];unsigned i,k,n,pn,at,total=0,kind;int rc;
+ memset(valid,0,N57_PROFILE_READS);
+ if(g->count<2 || g->count>N57_GROUP_JOBS)return -1;
+ {const N57Job *j=&p->jobs[g->job[0]];kind=j->read.request[0]==0x2c?IDS_10:j->read.request[0]==0x21?BLOCK_F0:BLOCK_F303;}
+ for(i=0;i<g->count;i++)total+=g->size[i];
+ if(kind==IDS_10){
+  memcpy(q,"\x2c\x10",2);n=2;pn=2;
+  for(i=0;i<g->count;i++){
+   const N57Step *a=&p->jobs[g->job[i]].read;k=a->size-2u;
+   if(n+k>sizeof q)return -1;
+   memcpy(q+n,a->request+2,k);n+=k;
+  }
+  rc=n57_session_query(s,q,n,(const unsigned char*)"\x6c\x10",2,r);
+ }else{
+  if(!g->defined){
+   rc=group_define(s,p,g,kind==BLOCK_F0,r);
+   if(rc)return rc;
+   g->defined=1;
+  }
+  pn=kind==BLOCK_F0?2u:3u;
+  rc=kind==BLOCK_F0?n57_session_query(s,(const unsigned char*)"\x21\xf0",2,(const unsigned char*)"\x61\xf0",2,r):
+                    n57_session_query(s,(const unsigned char*)"\x22\xf3\x03",3,(const unsigned char*)"\x62\xf3\x03",3,r);
+ }
+ if(rc)return rc;
+ if(r->size!=pn+total)return -1; /* the values cannot be told apart */
+ for(i=0,at=pn;i<g->count;at+=g->size[i++]){
+  /* Same bytes as the job's own reply. */
+  const N57Step *a=&p->jobs[g->job[i]].read;
+  memcpy(one,a->prefix,a->prefix_size);memcpy(one+a->prefix_size,r->bytes+at,g->size[i]);
+  for(k=0;k<p->count;k++)if(p->reads[k].job==g->job[i])
+   valid[k]=(unsigned char)!n57_decode(&p->reads[k],one,a->prefix_size+g->size[i],&values[k]);
+ }
  return 0;
 }
 int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,

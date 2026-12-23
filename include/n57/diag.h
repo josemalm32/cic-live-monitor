@@ -6,6 +6,7 @@
 #define N57_JOB_STEPS 2
 #define N57_REQUEST_BYTES 128
 #define N57_TAS_ADDRESS 0xf0u
+#define N57_RECEIVE_ERROR (-2)
 typedef struct {
  unsigned char request[N57_REQUEST_BYTES],prefix[16];
  unsigned size,prefix_size;
@@ -22,7 +23,8 @@ typedef struct {
 /* Raw UDS transport, without HSFZ framing. Context and ops remain backend-owned
  * and valid until close. Deadlines are absolute monotonic milliseconds (uint32
  * wrap semantics); callbacks must honor them. send: 0 sent, -1 I/O.
- * receive: 1 frame, 0 timeout/EOF, -1 I/O. close releases this open session once.
+ * receive: 1 frame, 0 timeout/EOF, -1 I/O, N57_RECEIVE_ERROR this request failed
+ * but the connection is usable. close releases this open session once.
  * These operations run only on the owning collector thread, never the HMI. */
 typedef struct {
  int (*send)(void *ctx,unsigned target,unsigned tester,const unsigned char *request,unsigned size,uint32_t deadline);
@@ -35,6 +37,10 @@ typedef struct {
  unsigned response_ms,pending_ms,total_ms;
  const N57TransportOps *ops;
  void *context;
+ /* Attached transports only. sync: identification this ECU answers (0 none, 1 KWP 1A80,
+  * 2 UDS 22F150). With it a missed reply leaves the session open and sets stale: the next
+  * query first asks for the identification and drops every late reply that precedes it. */
+ unsigned sync,stale;
 } N57Session;
 typedef struct { unsigned char bytes[N57_DIAG_BYTES]; unsigned size, ack, nrc, gateway_nrc; } N57Response;
 typedef struct {
@@ -91,6 +97,22 @@ int n57_request_allowed(const unsigned char *req,unsigned size,const unsigned ch
  * Always prepares the job: F303 is shared by other jobs, never cached globally. */
 int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,
                  double values[N57_PROFILE_READS],N57Response *response);
+/* Several jobs in one request: KWP 2C F0 / 21 F0, UDS 2C 01 F303 / 22 F303 and KWP 2C 10 <id>...,
+ * as the BMW ECU files ask for several values. defined: the ECU holds the block of this group;
+ * clear it after any other job with steps, a failure or a new connection. */
+#define N57_GROUP_JOBS 8
+typedef struct {
+ unsigned count,defined;
+ unsigned char job[N57_GROUP_JOBS],size[N57_GROUP_JOBS]; /* size: data bytes of each job */
+} N57Group;
+/* Group that contains job, among the jobs with interval[] != 0xffffffff, fastest first, at most
+ * limit per group. length[]: data bytes of the job's own reply, 0 while it has not answered.
+ * Returns the count; below 2 the job is read on its own. Keeps defined if nothing changed. */
+unsigned n57_group_plan(const N57Profile *p,unsigned job,const unsigned *interval,
+                        const unsigned char *length,unsigned limit,N57Group *g);
+/* As n57_job_read, but a value that cannot be decoded only leaves its valid[] at 0. */
+int n57_group_read(N57Session *s,const N57Profile *p,N57Group *g,double values[N57_PROFILE_READS],
+                   unsigned char valid[N57_PROFILE_READS],N57Response *response);
 /* Turn a direct read (22 <did>) into the same read through the dynamic block F303,
  * for ECUs that reject the direct one. 0 converted, -1 not a direct read of 1..4 bytes. */
 int n57_job_dynamic(N57Profile *p,unsigned job);

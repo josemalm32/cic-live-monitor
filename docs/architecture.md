@@ -132,7 +132,10 @@ Driving page or the Settings row switch them; the choice is stored in `settings.
 
 | Event | Result |
 |---|---|
-| Job rejected or link lost | All signals invalid, session closed, DDE identified again before the next job |
+| Group of values refused, or unanswered twice | Session kept; half as many values per request while this ECU answers |
+| Value out of range | Only that value is discarded |
+| Reply missed (MOIP) | Session kept; the ECU identifies itself again before the next read, which discards late replies |
+| Link lost or three failed reads in a row | Session closed, ECU identified again before the next job; the last values stay until they expire |
 | Preparation step of a job fails | The read is not sent |
 | Profile unverified or identity mismatch | No engine value is read; DTC disabled |
 | Renderer crash | Supervisor restores the overlay and requests the HMI back |

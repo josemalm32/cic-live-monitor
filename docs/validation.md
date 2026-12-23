@@ -39,6 +39,8 @@ behaviour in the vehicle.
 | Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a | pending |
 | MOIP transport against a simulated server | pass | pass | n/a |
 | Refused direct reads: F303 fallback, one job disabled, session kept (simulated F10) | pass | n/a | pending |
+| Missed, late and failed replies: session kept, values never mixed, reconnection without blanking (simulated E92 N55) | pass | n/a | pending |
+| Several values per request: `2C F0`, `F303` and `2C 10`, smaller groups when refused (simulated N55, F10, E90) | pass | n/a | pending |
 | DDE identification `1A 80` over MOIP 06/F7 | n/a | n/a | **answered, 2026-12-20** |
 | KWP `2C F0` reads: short and echoed answers | pass | n/a | pending (failed on an E92 N55 with 0.5.5) |
 | Live values `2C 10` | n/a | n/a | pending |
