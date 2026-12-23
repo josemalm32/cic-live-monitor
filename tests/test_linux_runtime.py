@@ -110,6 +110,41 @@ const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
             proc.terminate();log=proc.communicate(timeout=5)[1]
         self.assertIn(b'shown=1 error=0',log)
 
+    def test_rpm_and_torque_of_one_reply_reach_the_screen(self):
+        """The collector sends them as one P packet; the renderer ignored it (N54: no RPM, no power)."""
+        self.build_renderer()
+        sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
+        if not (sdk/'lvgl-sdk.json').is_file():sdk=sdk/'out/sdk'
+        source=self.out/'count.c';drawn=self.out/'drawn.txt'
+        source.write_text('''#include "cicfw/gfx.h"
+#include <stdio.h>
+#include <stdlib.h>
+static int op(void **c,int *w,int *h){*c=(void*)1;*w=1280;*h=480;return 0;}
+static int pr(void *c,const unsigned char *p,unsigned s){FILE *f=fopen(getenv("N57_DRAWN"),"ab");(void)c;(void)p;(void)s;
+ if(f){fputc('x',f);fclose(f);}return 0;}
+static int cl(void *c){(void)c;return 0;}
+static int re(void){return 0;}
+static const CicFwGfxV1 api={1,sizeof(CicFwGfxV1),op,pr,cl,re};
+const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
+''')
+        subprocess.run(['gcc','-shared','-fPIC','-I'+str(sdk/'include'),str(source),'-o',str(self.out/'count.so')],check=True)
+        session=self.out/'pair';session.mkdir()
+        with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as server:
+            server.bind(str(session/'super'))
+            with subprocess.Popen([str(self.out/'n57-render'),str(session),str(session),str(self.out/'count.so'),
+                                   '--real',str(os.getpid())],stderr=subprocess.DEVNULL,
+                                  env=dict(os.environ,N57_DRAWN=str(drawn))) as proc:
+                try:
+                    time.sleep(1)
+                    server.sendto(b'N57/1 CAP 21 0 1 DME / MSD80 N53/N54',str(session/'ui')) # RPM and torque
+                    time.sleep(1.5)
+                    before=drawn.stat().st_size;time.sleep(.5)
+                    self.assertEqual(before,drawn.stat().st_size,'the screen was not idle')
+                    server.sendto(b'N57/1 P 2500 300 %d 1'%int(time.monotonic()*1000),str(session/'ui'))
+                    time.sleep(1)
+                    self.assertGreater(drawn.stat().st_size,before,'RPM and torque were not drawn')
+                finally:proc.terminate()
+
     def test_slow_display_keeps_the_heartbeat(self):
         """E90: a full transfer takes about 1 s, the first one 1.6 s. The supervisor must not see a silence."""
         self.build_renderer()

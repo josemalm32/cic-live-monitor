@@ -8,6 +8,11 @@ Versions follow `N57_VERSION` in `include/n57/core.h`.
   coolant all at once; without one of them the page fell back to plain cards and changing the layout did nothing.
   Missing signals are replaced by others the engine has (manifold pressure, air flow, intake, throttle, ignition,
   accelerator, rail, exhaust) and the free space is shared out.
+- RPM, torque and estimated power appear again when the ECU gives RPM and torque in one reply: the screen ignored that
+  message. It affected 24 petrol profiles (MSD80, MSD85, MSD87, MSV80/90, MEVD17, N55, S55, S63) and, since reads are
+  grouped, the diesels too.
+- Estimated power no longer disappears when RPM and torque are read one after the other: up to 1 s apart is accepted,
+  before 0.2 s. With the CSV log on it was never recorded.
 - Without boost, the second dial shows coolant or oil temperature.
 - N62 TU (`N62_TUE2`): ignition advance and throttle, taken from the reply that was already read. It adds the Petrol
   page. Oil temperature is not read: the ECU only gives it through service 30, which this app does not send.

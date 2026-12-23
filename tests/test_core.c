@@ -13,11 +13,11 @@ int main(void) {
  assert(!n57_valid(&m,N57_RPM,1001));
  assert(n57_sample(&m,N57_RPM,3000,1000,N57_DEMO)<0);
  n57_sample(&m,N57_RPM,3000,2000,N57_DIAG);
- n57_sample(&m,N57_TORQUE,500,2199,N57_DIAG);
- n57_derive(&m,2200); assert(n57_valid(&m,N57_POWER,2200));
+ n57_sample(&m,N57_TORQUE,500,3000,N57_DIAG);
+ n57_derive(&m,3000); assert(n57_valid(&m,N57_POWER,3000));
  assert(fabs(m.sample[N57_POWER].value-157.0796327)<0.001);
- n57_sample(&m,N57_TORQUE,500,2201,N57_DIAG);
- n57_derive(&m,2201); assert(!n57_valid(&m,N57_POWER,2201));
+ n57_sample(&m,N57_TORQUE,500,3001,N57_DIAG);
+ n57_derive(&m,3001); assert(!n57_valid(&m,N57_POWER,3001));
  n57_sample(&m,N57_MAP,2400,3000,N57_DIAG);
  n57_derive(&m,3000); assert(!n57_valid(&m,N57_BOOST,3000));
  n57_sample(&m,N57_BARO,950,3000,N57_DIAG);
@@ -25,6 +25,8 @@ int main(void) {
  n57_derive(&m,9000); assert(!n57_valid(&m,N57_BOOST,9000));
  n57_init(&m,0); n57_sample(&m,N57_RPM,1000,0xfffffff0u,N57_DIAG);
  assert(n57_valid(&m,N57_RPM,50));
+ assert(n57_wire_is_value("N57/1 S 0 1 1 1") && n57_wire_is_value("N57/1 X 0") && n57_wire_is_value("N57/1 P 1 1 1 1"));
+ assert(!n57_wire_is_value("N57/1 PAGE 0 1") && !n57_wire_is_value("N57/1 ") && !n57_wire_is_value("N57/1 T S"));
  n57_init(&other,0);
  assert(n57_wire_read(&other,"N57/1 P 3000 500 1000 1",strlen("N57/1 P 3000 500 1000 1"))==0);
  assert(other.sample[N57_RPM].stamp==1000 && other.sample[N57_TORQUE].stamp==1000);

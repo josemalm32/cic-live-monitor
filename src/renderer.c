@@ -134,7 +134,7 @@ int main(int argc,char **argv)
    unsigned key,steps,pressed;int used=0;
    if(!strcmp(packet,"N57/1 LANG es"))model.spanish=language=1;
    else if(!strcmp(packet,"N57/1 LANG en")){model.spanish=0;language=1;}
-   else if(!strncmp(packet,"N57/1 S ",8) || !strncmp(packet,"N57/1 X ",8))n57_wire_read(&model,packet,(size_t)n);
+   else if(n57_wire_is_value(packet))n57_wire_read(&model,packet,(size_t)n);
    else if(sscanf(packet,"N57/1 K %u %u %u %n",&key,&steps,&pressed,&used)==3 && used && !packet[used]){
     unsigned previous=model.secondary;
     int command=n57_key(&model,key,steps,pressed);

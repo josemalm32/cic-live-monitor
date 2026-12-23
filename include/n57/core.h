@@ -71,6 +71,8 @@ unsigned n57_drive_signals(const N57Model *m,unsigned ids[N57_DRIVE_SLOTS]);
  * alert limits, plus the inputs of derived values). The collector reads nothing else. */
 N57Mask n57_needed(const N57Model *m);
 int n57_wire_sample(char *out, size_t cap, unsigned id, const N57Sample *s);
+/* Packets that carry values: S one, P RPM and torque of the same reply, X value lost. */
+int n57_wire_is_value(const char *wire);
 int n57_wire_read(N57Model *m, const char *wire, size_t bytes);
 double n57_display_value(const N57Model *m, unsigned id);
 const char *n57_display_unit(const N57Model *m, unsigned id);

@@ -58,10 +58,13 @@ int n57_valid(const N57Model *m,unsigned id,uint32_t now)
         (uint32_t)(now-m->sample[id].stamp)<3u*n57_definition[id].ttl;
 }
 
+/* Power needs RPM and torque of about the same moment. Read one by one they are up to one round
+ * of reads apart: about 1 s with every signal being logged. Read together they share the stamp. */
+#define PAIR_MS 1000u
 static int synchronized(const N57Sample *a,const N57Sample *b)
 {
  return a->source==b->source &&
-  ((uint32_t)(a->stamp-b->stamp)<=200u || (uint32_t)(b->stamp-a->stamp)<=200u);
+  ((uint32_t)(a->stamp-b->stamp)<=PAIR_MS || (uint32_t)(b->stamp-a->stamp)<=PAIR_MS);
 }
 
 void n57_derive(N57Model *m,uint32_t now)
@@ -283,6 +286,11 @@ int n57_wire_sample(char *out,size_t cap,unsigned id,const N57Sample *s)
  if(cap<N57_WIRE_MAX || id>=N57_BOOST) return -1;
  if(s->quality!=N57_VALID)return sprintf(out,"N57/1 X %u",id);
  return sprintf(out,"N57/1 S %u %.9g %lu %u",id,s->value,(unsigned long)s->stamp,s->source);
+}
+
+int n57_wire_is_value(const char *wire)
+{
+ return !strncmp(wire,"N57/1 ",6) && wire[6] && strchr("SPX",wire[6]) && wire[7]==' ';
 }
 
 int n57_wire_read(N57Model *m,const char *wire,size_t bytes)
