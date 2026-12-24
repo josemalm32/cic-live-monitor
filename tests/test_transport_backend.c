@@ -149,6 +149,14 @@ int main(void)
   add(&b,0x12,0xf4,no_block,3);add(&b,0x12,0xf4,defined,4);add(&b,0x12,0xf4,data,5);
   assert(!n57_job_read(&s,&p,0,values,&r) && b.sends==3 && values[0]>-.001 && values[0]<.001);
   assert(!memcmp(b.requests[0],"\x2c\x03\xf3\x03",4) && !memcmp(b.requests[1],define,8) && !memcmp(b.requests[2],"\x22\xf3\x03",3));
+  { /* And back: the same bytes, asked directly. */
+   static const unsigned char direct[]={0x62,0x45,0x17,0x27,0x10};N57Profile q=p;
+   q.jobs[0].steps[1].request[6]=2;assert(n57_job_direct(&q,0)==-1); /* not from the start of the DID */
+   q=p;q.jobs[0].steps[1].size=12;assert(n57_job_direct(&q,0)==-1 && n57_job_direct(&q,1)==-1); /* two DIDs, no such job */
+   q=p;assert(!n57_job_direct(&q,0) && !q.jobs[0].step_count && n57_job_direct(&q,0)==-1);
+   b.at=b.count=b.sends=0;add(&b,0x12,0xf4,direct,5);values[0]=9;
+   assert(!n57_job_read(&s,&q,0,values,&r) && b.sends==1 && !memcmp(b.requests[0],"\x22\x45\x17",3) && values[0]>-.001 && values[0]<.001);
+  }
   b.at=b.count=b.sends=0;add(&b,0x12,0xf4,p.jobs[0].steps[0].prefix,4);add(&b,0x12,0xf4,no_block,3);
   assert(n57_job_read(&s,&p,0,values,&r)==1 && r.nrc==0x31 && s.opened); /* the definition itself is refused */
  }

@@ -40,6 +40,7 @@ behaviour in the vehicle.
 | Shared diagnosis service of CFW 0.11.0 in front of a simulated car (Linux): identification, reads, faults, reconnection | pass | pass | pending |
 | Refresh against 0.5.10 on the same simulated diesel: pages equal within 2 %; CSV log 8 % fewer values at 100 ms per reply, 19 % at 40 ms | measured | n/a | pending |
 | Refused direct reads: F303 fallback, one job disabled, session kept (simulated F10) | pass | n/a | pending |
+| Refused or unanswered F303 blocks: direct read, value in the CSV, reason in the CSV (simulated N55 MEVD172Y) | pass | n/a | pending |
 | Missed, late and failed replies: session kept, values never mixed, reconnection without blanking (simulated E92 N55) | pass | n/a | pending |
 | Several values per request: `2C F0`, `F303` and `2C 10`, smaller groups when refused (simulated N55, F10, E90) | pass | n/a | pending |
 | DDE identification `1A 80` over MOIP 06/F7 | n/a | n/a | **answered, 2026-12-20** |

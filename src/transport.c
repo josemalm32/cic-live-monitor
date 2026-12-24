@@ -372,6 +372,20 @@ int n57_job_dynamic(N57Profile *p,unsigned job)
  for(i=0;i<p->count;i++)if(p->reads[i].job==job)memcpy(p->reads[i].prefix+1,"\xf3\x03",2); /* checked when decoding */
  return 0;
 }
+int n57_job_direct(N57Profile *p,unsigned job)
+{
+ N57Job *j;const N57Step *d;unsigned i;unsigned char did[2];
+ if(job>=p->job_count)return -1;
+ j=&p->jobs[job];d=&j->steps[1];
+ /* One value from the start of one DID: 62 <did> carries it at the same offset as 62 F3 03. */
+ if(j->step_count!=2 || j->read.size!=3 || memcmp(j->read.request,"\x22\xf3\x03",3) || d->size!=8 ||
+    memcmp(d->request,"\x2c\x01\xf3\x03",4) || d->request[6]!=1)return -1;
+ memcpy(did,d->request+4,2);
+ memcpy(j->read.request+1,did,2);memcpy(j->read.prefix+1,did,2);
+ for(i=0;i<p->count;i++)if(p->reads[i].job==job)memcpy(p->reads[i].prefix+1,did,2);
+ memset(j->steps,0,sizeof j->steps);j->step_count=0;
+ return 0;
+}
 enum {ALONE,BLOCK_F0,BLOCK_F303,IDS_10};
 /* How a job can share a request, and the data bytes it takes there. */
 static unsigned group_kind(const N57Profile *p,unsigned job,unsigned length,unsigned *size)

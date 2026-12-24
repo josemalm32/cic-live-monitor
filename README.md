@@ -89,6 +89,8 @@ stroke with sign, as INPA and ISTA show them.
 With CSV logging on, every value the profile provides is written to a session file, and **Export logs
 to USB** copies the sessions to `N57_EXPORT/` on the stick. Columns: `time_ms,signal,value,unit,source,quality`.
 `signal` is the index below; an empty value with quality 0 means no valid reading at that moment.
+Rows with `error` in place of the signal say why the engine did not give a value: `NRC` and the code of its refusal,
+`no reply`, `bad reply` or `failed`, followed by the request.
 
 | Index | Value | Index | Value |
 | --- | --- | --- | --- |

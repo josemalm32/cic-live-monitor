@@ -2,6 +2,13 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.7.1 - Blank values on F-series petrol engines
+
+- A value that the ECU does not give through the dynamic block F303 is read directly (`22 <did>`). Before, only the opposite
+  was tried and the value was turned off. It affects boost, manifold and atmospheric pressure, oil, ignition, lambda and
+  throttle on Bosch petrol ECUs such as MEVD17, MSD87, MSV90, N55, S55, N63TU and S63TU.
+- The CSV log says why a value is missing: `error` rows with the answer of the ECU and the request.
+
 ## 0.7.0 - The pages as BMW lists
 
 - The entry opens a menu: **Graphic view** is the full-screen monitor of before. **Driving**, **Engine**, **DPF** or

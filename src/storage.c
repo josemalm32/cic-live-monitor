@@ -122,6 +122,17 @@ int n57_log_write(N57Log *l,const N57Model *m,uint32_t now)
  return 0;
 fail:l->failed=1;n57_log_close(l);return -1;
 }
+int n57_log_error(N57Log *l,uint32_t now,const char *result,const char *request)
+{
+ char row[160];int n;
+ if(!l->file || l->failed)return -1;
+ n=snprintf(row,sizeof row,"%lu,error,%s,%s,0,0\n",(unsigned long)now,result,request);
+ if(n<0 || (size_t)n>=sizeof row)return -1;
+ if((l->bytes+(unsigned)n>l->limit && next_file(l)) || fwrite(row,1,(size_t)n,l->file)!=(size_t)n){
+  l->failed=1;n57_log_close(l);return -1;
+ }
+ l->bytes+=(unsigned)n;return 0; /* flushed with the next values */
+}
 void n57_log_close(N57Log *l)
 {
  if(l->file && fclose(l->file))l->failed=1;

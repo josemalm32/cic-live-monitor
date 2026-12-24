@@ -117,4 +117,6 @@ int n57_group_read(N57Session *s,const N57Profile *p,N57Group *g,double values[N
 /* Turn a direct read (22 <did>) into the same read through the dynamic block F303,
  * for ECUs that reject the direct one. 0 converted, -1 not a direct read of 1..4 bytes. */
 int n57_job_dynamic(N57Profile *p,unsigned job);
+/* The opposite, for ECUs that reject F303. 0 converted, -1 not a block of one DID read from its start. */
+int n57_job_direct(N57Profile *p,unsigned job);
 #endif

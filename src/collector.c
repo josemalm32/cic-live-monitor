@@ -31,6 +31,19 @@ static void diag_result(const char *operation,int rc,const N57Response *r)
   fprintf(stderr,"[collector %lu] %s rejected value, reply=%s\n",(unsigned long)n57_now(),operation,raw);
  }
 }
+/* The last failure of each job, for the CSV log. Kept after a success: the log may be turned on later. */
+typedef struct {char result[12],request[24];} ReadFault;
+static void note_fault(ReadFault *f,N57Log *log,const N57Job *j,int rc,const N57Response *r)
+{
+ ReadFault now;const N57Step *a=j->step_count==2?&j->steps[1]:&j->read;unsigned i;
+ if(rc==1)snprintf(now.result,sizeof now.result,"NRC %02X",r->nrc&255u);
+ else strcpy(now.result,rc==2?"no reply":rc<0 && r->size?"bad reply":"failed");
+ for(i=0;i<a->size && i<(sizeof now.request-1u)/2u;i++)sprintf(now.request+i*2,"%02X",a->request[i]);
+ now.request[i*2]=0;
+ if(!strcmp(f->result,now.result) && !strcmp(f->request,now.request))return;
+ *f=now;
+ if(log->file)n57_log_error(log,n57_now(),f->result,f->request);
+}
 /* Log which ECU answered: the diagnosis index only (KWP: with the variant), not the whole reply. */
 static void log_identity(const N57Response *r,const char *profile)
 {
@@ -133,6 +146,10 @@ int main(int argc,char **argv)
  uint32_t now,last_log=0,last_id=0,due[N57_PROFILE_READS],dtc_generation=0;
  /* Per job: times the ECU answered that it does not have it. Kept while the same ECU answers. */
  unsigned char refused[N57_PROFILE_READS],known[64];unsigned known_size=0;
+ /* switched: read the other way (direct or F303) since the profile's own way failed. silent: blocks
+    in a row without a usable answer, on an ECU that never gave one. */
+ unsigned char switched[N57_PROFILE_READS];unsigned silent=0;ReadFault fault[N57_PROFILE_READS];
+ unsigned block_ok=0,block_mute=0; /* F303 worked once; F303 left without answer */
  /* length: data bytes of each job's own reply, known after its first read. */
  unsigned char length[N57_PROFILE_READS];N57Group group;unsigned group_limit=N57_GROUP_JOBS,group_failures=0;
  N57Mask need=~(N57Mask)0;unsigned page=0,ready=0,valid_profile=0,next=0,cursor=0,failures=0,retry_ms=0;
@@ -153,7 +170,7 @@ int main(int argc,char **argv)
  demo=!strcmp(argv[4],"--demo");probe_only=!strcmp(argv[4],"--identify");
  ioc_check=!strcmp(argv[4],"--moip-check");
 #endif
- n57_init(&m,demo);if(!demo)m.available=0;memset(&log,0,sizeof log);memset(due,0,sizeof due);memset(refused,0,sizeof refused);memset(length,0,sizeof length);memset(&group,0,sizeof group);memset(&profile,0,sizeof profile);memset(&control,0,sizeof control);
+ n57_init(&m,demo);if(!demo)m.available=0;memset(&log,0,sizeof log);memset(due,0,sizeof due);memset(refused,0,sizeof refused);memset(switched,0,sizeof switched);silent=0;memset(fault,0,sizeof fault);memset(length,0,sizeof length);memset(&group,0,sizeof group);memset(&profile,0,sizeof profile);memset(&control,0,sizeof control);
  n57_session_init(&diag);
  strcpy(status,demo?"DEMO - sin conexion al vehiculo":"Falta perfil ECU verificado");
  strcpy(identity,demo?"N57 3.0 / datos simulados":"Sin identificacion verificada");
@@ -226,7 +243,10 @@ int main(int argc,char **argv)
    if(n==1 && !ioc_check){
     if(op==N57_OP_LOG){
      if(!arg){n57_log_close(&log);m.logging=0;}
-     else if(!log.file && !n57_log_open(&log,logdir,10000000u,100000000u))m.logging=1;
+     else if(!log.file && !n57_log_open(&log,logdir,10000000u,100000000u)){
+      unsigned j;m.logging=1;
+      for(j=0;j<N57_PROFILE_READS;j++)if(fault[j].result[0])n57_log_error(&log,n57_now(),fault[j].result,fault[j].request);
+     }
      else if(!log.file){m.log_error=1;strcpy(status,"Registro desactivado: error de escritura");}
     }else if(op==N57_OP_EXPORT){
      int r=-1;if(log.file)fflush(log.file);
@@ -274,7 +294,8 @@ int main(int argc,char **argv)
     if(probe_only){ready=1;strcpy(status,"Identificacion recibida / perfil aun sin verificar");}
     else if(same || engine_select(&profile,&response,engine,argv[2],argv[3])){
      if(!same){
-      memset(refused,0,sizeof refused);memset(m.sample,0,sizeof m.sample);
+      memset(refused,0,sizeof refused);memset(switched,0,sizeof switched);silent=0;
+      memset(fault,0,sizeof fault);block_ok=block_mute=0;memset(m.sample,0,sizeof m.sample);
       memset(length,0,sizeof length);memset(&group,0,sizeof group);group_limit=N57_GROUP_JOBS;group_failures=0;
       known_size=response.size<=sizeof known?response.size:0u;memcpy(known,response.bytes,known_size);
      }
@@ -340,13 +361,31 @@ int main(int argc,char **argv)
      due[at]=n57_now();next=(at+1u)%profile.job_count;
      for(i=0;i<profile.count;i++)if(profile.reads[i].job==at && !r && (readable>>profile.reads[i].signal&1u))
       n57_sample(&m,profile.reads[i].signal,values[i],due[at],N57_DIAG);
-     if(r==1 && (response.nrc==0x31 || response.nrc==0x11 || response.nrc==0x12)){
-      /* The ECU does not have this value: the session is fine, so only this job changes. */
-      int converted=!n57_job_dynamic(&profile,at);
-      refused[at]=(unsigned char)(converted?0:refused[at]+1u);failures=0;due[at]-=interval;
-      fprintf(stderr,"[collector %lu] diagnostic job %u refused nrc=%02X: %s\n",(unsigned long)n57_now(),at,
-              response.nrc,converted?"trying dynamic block F303":refused[at]<2u?"one more try":"disabled");
-      worked=1;break;
+     if(r)note_fault(&fault[at],&log,&profile.jobs[at],r,&response);
+     else {
+      /* This ECU gives the value outside F303 only: a group would fail too. */
+      if(switched[at] && !profile.jobs[at].step_count){
+       group_limit=1;
+       /* F303 got no answer at all: do not wait for the timeouts of the other values. */
+       if(block_mute && !block_ok)for(i=0;i<profile.job_count;i++)
+        if(!switched[i] && profile.jobs[i].read.request[0]==0x22 && !n57_job_direct(&profile,i))switched[i]=1;
+      }else if(profile.jobs[at].step_count && profile.jobs[at].read.request[0]==0x22){block_ok=1;silent=0;}
+     }
+     {
+      int block=profile.jobs[at].step_count && profile.jobs[at].read.request[0]==0x22;
+      int no=r==1 && (response.nrc==0x31 || response.nrc==0x11 || response.nrc==0x12 ||
+                      ((block || switched[at]) && response.nrc!=0x21));
+      if((r==2 || (r<0 && response.size)) && block && !block_ok)silent++;
+      if(no || silent>=2u){
+       /* The session is fine, so only this job changes. Each job changes its way once. */
+       const char *way=block?"trying direct read":"trying dynamic block F303";
+       int converted=!switched[at] && !(block?n57_job_direct(&profile,at):n57_job_dynamic(&profile,at));
+       if(converted){switched[at]=1;if(block && r!=1)block_mute=1;}
+       refused[at]=(unsigned char)(converted?0:refused[at]+1u);silent=0;failures=0;due[at]-=interval;if(converted)next=at;
+       fprintf(stderr,"[collector %lu] diagnostic job %u refused rc=%d nrc=%02X: %s\n",(unsigned long)n57_now(),at,
+               r,response.nrc,converted?way:refused[at]<2u?"one more try":"disabled");
+       worked=1;break;
+      }
      }
      /* r<0 with the session open: answered, but the value is out of range. The link is fine. */
      failures=r && !(r<0 && diag.opened)?failures+1u:0u;if(!r)refused[at]=0;

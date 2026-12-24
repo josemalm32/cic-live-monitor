@@ -37,7 +37,11 @@ int main(void){
  assert(n.units_cv==0 && n.favorites[0]==N57_RAIL && n.demo==1);
  assert(n57_log_open(&log,"out/host/logs",512,2048)==0);
  for(i=0;i<20;i++){n57_demo(&m,i*1000u);assert(n57_log_write(&log,&m,i*1000u)==0);}
- n57_log_close(&log);assert(!log.failed);
+ assert(n57_log_error(&log,20000u,"NRC 31","2C01F30342010102")==0);
+ {char row[80];FILE *f;sprintf(row,"out/host/logs/session-%08u.csv",log.index);n57_log_close(&log);assert(!log.failed);
+  assert(n57_log_error(&log,0,"NRC 31","22F303")<0);f=fopen(row,"rb");assert(f);
+  while(fgets(row,sizeof row,f)){}
+  fclose(f);assert(!strcmp(row,"20000,error,NRC 31,2C01F30342010102,0,0\n"));}
  assert(n57_log_export("out/host/logs","out/host/export")==0);
  assert(n57_log_open(&log,"out/host/no-parent/missing",512,2048)<0);
  puts("profile/storage: bounds, signed scales, read-only gate, settings, rotation, export OK");return 0;
