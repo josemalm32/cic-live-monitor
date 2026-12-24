@@ -83,6 +83,8 @@ def verify_package(path):
             verify_renderer_link(data,receipt['dependencies']['lvgl']['soname'])
             for marker in (b'--gfx-reference',b'--moip-check',b'--ioc-check',b'--ioc-link',b'--identify',b'--demo',b'ECU_IDENTIFICATION_OK',b'/usr/bin/pidin',b'DEMO',b'gfx comparison:',b'/bin/sloginfo'):
                 if marker in data:raise ValueError('Lab mode in '+name+': '+repr(marker))
+            if any(str(home).encode() in data for home in (Path.home(),Path.home().as_posix())):
+                raise ValueError('Local path in '+name)
         plugin=z.read(PREFIX+'plugin.ini').decode()
         metadata=plugin.splitlines()
         expected = {'id':'n57-monitor', 'name':'BMW CIC Live Monitor', 'type':'native',

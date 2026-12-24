@@ -83,6 +83,7 @@ class Compiler:
         raise RuntimeError(' '.join(str(x) for x in args)+'\n'+result.stdout+result.stderr)
     def compile(self,source,flags):
         source=Path(source).resolve()
+        shown=Path(os.path.relpath(source,ROOT)).as_posix() # __FILE__ ends up in the binary
         if self.sh4:flags=['-m4','-ml','-D_QNX_SOURCE',*['-W' if f=='-Wextra' else f for f in flags]]
         headers=b'' if any(f.startswith('-DN57_LVGL_TREE=') for f in flags) else self.headers
         if source.name in ('bmw.c','ui.c'):headers+=(ROOT/'src/text.h').read_bytes()
@@ -92,9 +93,9 @@ class Compiler:
             headers+=(ROOT/'profiles/ef.inc').read_bytes()
             table=ROOT/'private/diagnosis/dtc.h'
             if table.exists():headers+=table.read_bytes()
-        key=hashlib.sha256((str(source)+'\0'+' '.join(flags)).encode()+source.read_bytes()+headers).hexdigest()[:20]
+        key=hashlib.sha256((shown+'\0'+' '.join(flags)).encode()+source.read_bytes()+headers).hexdigest()[:20]
         obj=self.out/(source.stem+'-'+key+'.o')
-        if not obj.exists():self.run([self.cc,*flags,'-c',source,'-o',obj])
+        if not obj.exists():self.run([self.cc,*flags,'-c',shown,'-o',obj])
         return obj
     def link(self,name,objs,flags=()):
         binary=self.out/name

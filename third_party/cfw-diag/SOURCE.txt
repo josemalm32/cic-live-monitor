@@ -1,4 +1,4 @@
-CFW f42dfcc6d09540592edc965b5cef94100fdc0163 (0.11.4): include/cicfw/diag.h, include/cicfw/diagc.h,
+CFW 7c932862877b7bbbdfe6188dd0a03a5c97c5db7a (0.11.5): include/cicfw/diag.h, include/cicfw/diagc.h,
 src/diag/client.c, src/diag/moip.c, src/diag/net.h and src/diag/diagd.c.
 diagd.c is the shared service itself: only the tests build it; in the car CFW installs it.
 Update by copying again, then the hashes in dependencies.lock.json.
