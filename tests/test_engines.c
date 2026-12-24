@@ -46,6 +46,20 @@ int main(void)
  r.bytes[12]=0x41;r.bytes[13]=0x31;
  e=engine_lookup(&r,0x12);assert(e && !e->diesel && !strcmp(e->name,"MSD80"));
  r.bytes[12]=0x5a;r.bytes[13]=0x5a;assert(!engine_lookup(&r,0x12)); /* unknown variant stays unknown */
+ /* F25 N52 (MSV90): one reply gives RPM, intake, coolant, air flow and torque; the manifold sensor is 4202 */
+ {
+  unsigned char idle[34]={0x62,0x40,0x00};unsigned i,seen=0;double v[N57_SIGNALS]={0};
+  idle[10]=0x02;idle[11]=0xbc;idle[18]=99;idle[19]=191;idle[23]=0x02;idle[24]=0x40;idle[25]=0x05;idle[26]=0x00;
+  memset(&r,0,sizeof r);r.size=6;memcpy(r.bytes,"\x62\xf1\x50\x0f\x13\xe0",6);
+  e=engine_lookup(&r,0x12);assert(e && !e->diesel && !strcmp(e->name,"MSV90"));
+  engine_ident_profile(&p,0x12,0);assert(engine_select(&p,&r,e,"out/host","out/host"));
+  for(i=0;i<p.count;i++)if(p.reads[i].job==0){
+   assert(!n57_decode(&p.reads[i],idle,sizeof idle,&v[p.reads[i].signal]));seen++;
+  }
+  assert(seen==5 && v[N57_RPM]==700 && v[N57_TORQUE]==40 && v[N57_MAF]>4.99 && v[N57_MAF]<5.01);
+  assert(v[N57_IAT]==26.25 && v[N57_COOLANT]==95.25);
+  assert(strstr(e->definition,"2C01F30342020102") && !strstr(e->definition,"42050102"));
+ }
  {
   unsigned i,j,unique=0;
   for(i=0;i<sizeof engines/sizeof engines[0];i++){

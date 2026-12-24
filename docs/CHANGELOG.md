@@ -2,6 +2,12 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.7.2 - Intake pressure on the F-series N52
+
+- N52 of the F series (MSV90): the intake pressure is read from the manifold sensor (`4202`). Before, the app asked for the
+  pressure before the throttle (`4205`), which belongs to turbo engines, and the value stayed blank. Relative boost, which
+  derives from it, was blank too.
+
 ## 0.7.1 - Blank values on F-series petrol engines
 
 - A value that the ECU does not give through the dynamic block F303 is read directly (`22 <did>`). Before, only the opposite

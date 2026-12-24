@@ -44,7 +44,8 @@ EXPORT_ONLY={'EXH_PFLTPPFLTDIFF':34,'EXH_PPFLTDIFF':35}
 LABEL_MAP.update(EXPORT_ONLY)
 # Per ECU: results of a job that is read anyway. Ignition and throttle of the N62 TU (issue 11).
 # Its oil temperature is only in STATUS_MESSWERTE_OEL, which needs service 30: not read.
-EXTRA={'N62_TUE2':{'STAT_ZWOUT_WERT':26,'STAT_WDKBA_WERT':29}}
+# The N52 of the F series has no turbo: 4205 (before the throttle) stays blank, 4202 is its manifold sensor (issue 21).
+EXTRA={'N62_TUE2':{'STAT_ZWOUT_WERT':26,'STAT_WDKBA_WERT':29},'MSV90':{'STAT_SAUGROHRDRUCK_WERT':3}}
 WIDTH={'char':1,'int':2,'integer':2,'long':4,'byte':1,'word':2}
 OUT=BASE/'profiles'
 def factor(sig,unit):
@@ -199,7 +200,7 @@ def generate(item):
             for r in tab:
                 key=r.get('RESULTNAME','').upper()
                 label=r.get('LABEL','')
-                sig=RESULTS.get(key,LABEL_MAP.get(label.upper()))
+                sig=RESULTS.get(key,EXTRA.get(ecu,{}).get(key,LABEL_MAP.get(label.upper())))
                 if sig is None or sig in signals or (not diesel and 12<=sig<=18) or (diesel and sig in PETROL):continue
                 if four and sig in (24,25):continue
                 width=WIDTH.get(r.get('DATENTYP','-').split()[-1].lower())

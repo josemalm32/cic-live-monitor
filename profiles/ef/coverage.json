@@ -39515,9 +39515,9 @@
       },
       "3": {
         "job": 2,
-        "key": "STAT_LADEDRUCK_WERT",
+        "key": "STAT_SAUGROHRDRUCK_WERT",
         "unit": "hPa",
-        "argument": "3;JA;ARG;IPLAD",
+        "argument": "3;JA;ARG;IPSAU",
         "samples": [
           [
             0,
