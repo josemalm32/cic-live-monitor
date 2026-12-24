@@ -35,7 +35,7 @@ as PNG; the images in `docs/images` come from there.
 
 ```powershell
 python tools/build.py --sh4
-python tools/verify_package.py out/bmw-cic-live-monitor-0.5.0-cfw.zip
+python tools/verify_package.py out/bmw-cic-live-monitor-<version>-cfw.zip
 ```
 
 `--sh4 --dev` builds the same package against a CFW SDK other than the locked revision (for example a
@@ -57,7 +57,7 @@ profile:
 ```powershell
 python tools/dtc_catalog.py C:/EDIABAS/ECU/D73N57B0.prg private/diagnosis/dtc.h
 python tools/build.py --sh4 --private-profile private/diagnosis/dde.profile
-python tools/verify_package.py out/bmw-cic-live-monitor-0.5.0-private.zip
+python tools/verify_package.py out/bmw-cic-live-monitor-<version>-private.zip
 ```
 
 The private ZIP adds `dde.profile` and compiles the `D73N57B0` fault tables into the collector. Do not
@@ -72,6 +72,6 @@ distribute it. Both packages include the E/F live-data catalog.
 
 ## Install in the car
 
-Copy the ZIP contents to the CFW USB stick (`plugins/n57-monitor/`), insert it and use **Settings > CFW >
-Install and manage apps**. The entry appears under **Vehicle information** after the CFW USB installer
-creates the app slot (see the CFW [menus guide](https://github.com/josemalm32/cic-plugin-framework/blob/main/docs/menus.md)).
+Copy the ZIP contents to the CFW USB stick (`plugins/n57-monitor/`) and insert it. The CFW installer adds or updates the app; without it
+on the stick, use **Settings > CFW > Install and manage apps**. The entry appears under **Vehicle information** (see the CFW
+[menu entries guide](https://github.com/josemalm32/cic-plugin-framework/blob/main/docs/develop/menu-entries.md)).

@@ -115,10 +115,12 @@ Values 34 and 35 are read only while logging and never appear on screen. Pressur
 
 ## Installation
 
-1. Install CFW 0.11.0 or later (framework ABI 6) on the CIC HIGH.
-2. Extract the plugin ZIP to the root of the CFW USB stick, keeping the `plugins/n57-monitor/` folder.
-3. Insert the stick with the CIC running and open **Settings > CFW > Install and manage apps**.
-   Install **BMW CIC Live Monitor**.
+Needs [CFW](https://github.com/josemalm32/cic-plugin-framework) 0.11.0 or later and `REMOTE_HMI` active.
+
+1. Download the release ZIP that has CFW and Live Monitor, and extract it to the root of a FAT32 USB stick.
+2. Insert the stick with the CIC running. It installs or updates both, and restarts the CIC if something changed.
+3. If CFW is already installed, the ZIP of the app alone is enough: extract it to the stick, open
+   **Settings > CFW > Install and manage apps** and install **BMW CIC Live Monitor**.
 4. Open **Vehicle information > BMW CIC Live Monitor**.
 
 ## iDrive controls
