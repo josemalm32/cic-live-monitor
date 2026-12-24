@@ -33,7 +33,14 @@ class CoreTests(unittest.TestCase):
         exe.parent.mkdir(parents=True,exist_ok=True)
         subprocess.run(['gcc','-std=c99','-Wall','-Wextra','-Werror','-DN57_MODULE_TEST',
                         '-Iinclude','-I'+str(sdk/'include'),'tests/test_module.c','src/module.c',
-                        'src/core.c','-lm','-lpthread','-o',str(exe)],cwd=ROOT,check=True)
+                        'src/bmw.c','src/client.c','src/control.c','src/core.c','-lm','-lpthread','-o',str(exe)],cwd=ROOT,check=True)
+        subprocess.run([str(exe)],cwd=ROOT,check=True)
+
+    def test_bmw(self):
+        exe=ROOT/'out/host/test_bmw.exe'
+        exe.parent.mkdir(parents=True,exist_ok=True)
+        subprocess.run(['gcc','-std=c99','-Wall','-Wextra','-Werror','-Iinclude','tests/test_bmw.c','src/bmw.c',
+                        'src/client.c','src/control.c','src/core.c','-lm','-o',str(exe)],cwd=ROOT,check=True)
         subprocess.run([str(exe)],cwd=ROOT,check=True)
 
     def test_profile_storage(self):

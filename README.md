@@ -22,6 +22,16 @@ Runs as a [CFW](https://github.com/josemalm32/cic-plugin-framework) app on BMW E
 - **Read-only by design**: the monitor never writes, codes or clears anything in the car.
 - English and Spanish, following the CIC language.
 
+## Two views
+
+The entry opens a menu. **Graphic view** is the full-screen monitor. The other rows open the same values as normal BMW
+lists: Driving, Engine, DPF or Petrol, Fault codes and Settings.
+
+![Driving page as a BMW list](docs/images/bmw-driving.png)
+
+In the lists, press a value to see the session peaks, and use OPTION to reset them, export the logs or turn the CSV log on.
+BACK returns to the menu. Charts and the Driving layouts exist only in the graphic view. Both views share the settings.
+
 ## Driving layouts
 
 Move the controller up or down on the Driving page to switch layouts. The choice is remembered.

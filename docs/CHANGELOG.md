@@ -2,6 +2,18 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.7.0 - The pages as BMW lists
+
+- The entry opens a menu: **Graphic view** is the full-screen monitor of before. **Driving**, **Engine**, **DPF** or
+  **Petrol**, **Fault codes** and **Settings** open the same data as normal lists of the CIC, without an overlay.
+- The values refresh twice per second and the cursor stays where it is. Pressing a value shows the session peaks.
+- Fault codes are read from the list; pressing one shows its conditions. Long lists are split in parts.
+- Settings uses the check marks of BMW: power unit, personal warnings and their limits, second engine ECU and CSV log.
+  They are shared with the graphic view.
+- The OPTION key resets the peaks, exports the logs and turns the CSV log on or off.
+- Going back to the menu keeps the engine connected for 20 seconds, so the next page opens with its values.
+- Needs CFW 0.11.0; the BMW pages appear when CFW offers its list screen.
+
 ## 0.6.0 - Shared diagnosis
 
 - The app reads the engine through the shared diagnosis service of CFW instead of a connection of its own, so BMW Alerts and

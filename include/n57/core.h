@@ -2,7 +2,7 @@
 #define N57_CORE_H
 #include <stddef.h>
 #include <stdint.h>
-#define N57_VERSION "0.6.0"
+#define N57_VERSION "0.7.0"
 #define N57_HISTORY 301
 #define N57_PAGES 6
 #define N57_LAYOUTS 4 /* Driving page: gauges, digital, bars, minimal */
@@ -25,6 +25,7 @@ typedef unsigned long long N57Mask; /* one bit per signal: more than 32 signals 
 #define N57_FILTER_MASK N57_RANGE(N57_EGT_DPF,N57_PEDAL)
 #define N57_DRIVE_MASK (N57_RANGE(N57_RPM,N57_MAP)|N57_BIT(N57_TORQUE)|N57_BIT(N57_POWER)|N57_BIT(N57_BOOST))
 #define N57_DRIVE_SLOTS 6
+#define N57_PAGE_SLOTS 14 /* most values on one page */
 #define N57_ENGINE_MASK (N57_BIT(N57_MAP)|N57_RANGE(N57_BOOST_TARGET,N57_EGT)|N57_RANGE(N57_PEDAL,N57_IGNITION))
 #define N57_EXPORT_MASK N57_RANGE(N57_DPF_DIFF_FLT,N57_SIGNALS)
 /* Signals a profile may read: measured values and export-only channels, not derived ones. */
@@ -67,6 +68,8 @@ unsigned n57_interval(unsigned id, unsigned page);
 /* Signals of the Driving page, most important first. An engine without some of the usual six
  * gets others it does have in their place. Returns how many, up to N57_DRIVE_SLOTS. */
 unsigned n57_drive_signals(const N57Model *m,unsigned ids[N57_DRIVE_SLOTS]);
+/* Signals of a page in reading order, also those the engine does not have. Returns how many. */
+unsigned n57_page_signals(const N57Model *m,unsigned page,unsigned ids[N57_PAGE_SLOTS]);
 /* Bit mask of the signals the current screen needs (page cards, chart favorites, personal
  * alert limits, plus the inputs of derived values). The collector reads nothing else. */
 N57Mask n57_needed(const N57Model *m);

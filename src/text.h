@@ -1,20 +1,31 @@
 /* Display only. Preserve wire values, numeric fields, units and unknown PRG text. */
 #include <string.h>
 static const struct {const char *es,*en;} translations[]={
-#ifdef N57_MENU_TEXT
+#ifdef N57_BMW_LIST_TEXT /* menu entry and BMW lists */
     {"Actualizar CFW: faltan graficos, teclas o foco","Update CFW: missing graphics, keys or focus"},
+    {"Averias de este motor: usa BMW Diagnostics","Faults of this engine: use BMW Diagnostics"},
     {"No se pudo crear el directorio de datos","Could not create data directory"},
     {"Servicio sin respuesta; volver a abrir","Service not responding. Reopen the app"},
     {"No se pudieron iniciar los procesos","Could not start processes"},
+    {"Este motor no da estos valores","This engine does not provide these values"},
     {"Render detenido; volver a abrir","Renderer stopped. Reopen the app"},
     {"No se pudo iniciar el servicio","Could not start service"},
     {"Requiere capacidades de CFW 4","Requires CFW 4 capabilities"},
+    {"Segunda centralita de motor","Second engine ECU"},
     {"Servicio detenido","Service stopped"},
-    {"Abrir BMW CIC Live Monitor","Open BMW CIC Live Monitor"},
     {"Directorio IPC","IPC directory"},
     {"Vista cerrada","View closed"},
+    {"Vista grafica","Graphic view"},
+    {"Registro CSV","CSV log"},
+    {"Leyendo...","Reading..."},
+    {"Siguiente","Next"},
+    {"Anterior","Previous"},
+    {"Inactiva","Inactive"},
+    {"Averias","Fault codes"},
+    {"Volver","Back"},
+    {"AVISO","WARNING"},
     {"Listo","Ready"},
-#else
+#endif
     {"Ausente guardado","Stored, inactive |"},
     {"Presente guardado","Active, stored |"},
     {"mg/ciclo","mg/cycle"},
@@ -160,6 +171,8 @@ static const struct {const char *es,*en;} translations[]={
     {"veces","occurrences"},
     {"de 3","of 3"},
     {"CV","PS"},
+#ifdef N57_BMW_LIST_TEXT
+    {"Desde","From"},
 #endif
 };
 static int letter(char c){return (c>='a' && c<='z') || (c>='A' && c<='Z');}

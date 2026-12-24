@@ -85,7 +85,7 @@ class Compiler:
         source=Path(source).resolve()
         if self.sh4:flags=['-m4','-ml','-D_QNX_SOURCE',*['-W' if f=='-Wextra' else f for f in flags]]
         headers=b'' if any(f.startswith('-DN57_LVGL_TREE=') for f in flags) else self.headers
-        if source.name in ('module.c','ui.c'):headers+=(ROOT/'src/text.h').read_bytes()
+        if source.name in ('bmw.c','ui.c'):headers+=(ROOT/'src/text.h').read_bytes()
         if source.name=='module.c':headers+=(ROOT/'src/language.h').read_bytes()
         if source.name=='collector.c':
             headers+=(ROOT/'src/freeze.h').read_bytes()+(ROOT/'src/engine.h').read_bytes()
@@ -214,6 +214,7 @@ def main():
         profile=c.compile(ROOT/'src/profile.c',common);transport=c.compile(ROOT/'src/transport.c',common);diag=[*common,'-Ithird_party/cfw-diag'];shared=[c.compile(ROOT/f,diag) for f in ('src/shared.c','third_party/cfw-diag/client.c','third_party/cfw-diag/moip.c')]
         storage=c.compile(ROOT/'src/storage.c',common)
         control=c.compile(ROOT/'src/control.c',common)
+        client=c.compile(ROOT/'src/client.c',common)
         runtime=c.compile(ROOT/'src/renderer.c',[*flags,*common])
         src=(args.static_lvgl or sdk.parent/'deps/lvgl').resolve()
         sources=static_sources(src)
@@ -221,14 +222,14 @@ def main():
         lflags=['-std=gnu99','-O2','-DLV_CONF_INCLUDE_SIMPLE','-I'+str(sdk/'include'),'-I'+str(src),
                 '-DN57_LVGL_TREE=0x'+LOCK['lvgl']['source_sha256'][:8],
                 '-DN57_LV_CONFIG=0x'+sha(sdk/'include/lv_conf.h')[:8]]
-        render_objs=[*objs,core,control,ipc,storage,runtime]+[c.compile(f,lflags) for f in sources]
+        render_objs=[*objs,core,control,client,ipc,storage,runtime]+[c.compile(f,lflags) for f in sources]
         render_libs=['-lm','-lsocket']
         binaries={'n57-render':c.link('n57-render',render_objs,render_libs),
                   'n57-restore':c.link('n57-restore',[c.compile(ROOT/'src/restore.c',common)]),
                   'n57-collect':c.link('n57-collect',[core,control,ipc,storage,profile,transport,*shared,c.compile(ROOT/'src/collector.c',common)],['-lm','-lsocket']),
                   }
         module=c.compile(ROOT/'src/module.c',[*common,'-fPIC'])
-        binaries['n57_monitor.so']=c.link('n57_monitor.so',[module,ipc,core],['-shared','-Wl,-z,defs','-lsocket','-lm'])
+        binaries['n57_monitor.so']=c.link('n57_monitor.so',[module,c.compile(ROOT/'src/bmw.c',common),client,control,storage,ipc,core],['-shared','-Wl,-z,defs','-lsocket','-lm'])
         from verify_package import verify_renderer_link
         verify_renderer_link(binaries['n57-render'].read_bytes(),LOCK['lvgl']['soname'])
         # The LVGL contract is always enforced; --dev only accepts a CFW revision other than the lock.

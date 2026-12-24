@@ -28,7 +28,7 @@ class RuntimeTests(unittest.TestCase):
                         '-o',str(cls.out/'cfwdiagd')],check=True)
         sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
         subprocess.run(['gcc','-std=gnu99','-D_POSIX_C_SOURCE=200809L','-I'+str(ROOT/'include'),
-                        '-I'+str(sdk/'include'),*[str(ROOT/'src'/s) for s in ('core.c','ipc.c','module.c')],
+                        '-I'+str(sdk/'include'),*[str(ROOT/'src'/s) for s in ('core.c','control.c','client.c','bmw.c','storage.c','ipc.c','module.c')],
                         str(ROOT/'tests/supervisor_driver.c'),'-lm','-lpthread','-o',str(cls.out/'supervisor')],check=True)
 
     @classmethod
@@ -59,7 +59,7 @@ const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
         subprocess.run(['gcc','-shared','-fPIC','-I'+str(sdk/'include'),str(fake),'-o',str(cls.out/'fake-gfx.so')],check=True)
         subprocess.run(['gcc','-std=c99','-I'+str(sdk/'include'),str(ROOT/'src/restore.c'),
                         '-ldl','-o',str(cls.out/'n57-restore')],check=True)
-        sources=[ROOT/'src'/s for s in ('core.c','control.c','ipc.c','storage.c','ui.c','renderer.c')]
+        sources=[ROOT/'src'/s for s in ('core.c','control.c','client.c','ipc.c','storage.c','ui.c','renderer.c')]
         subprocess.run(['gcc','-std=gnu99','-Os','-DLV_CONF_INCLUDE_SIMPLE',
                         '-I'+str(ROOT/'include'),'-I'+str(sdk/'include/lvgl'),'-I'+str(sdk/'include'),
                         *map(str,sources),str(sdk/'lib/linux/libcicfw-lvgl8.so.1'),
@@ -242,6 +242,32 @@ const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
         finally:
             try:os.kill(pid,signal.SIGKILL)
             except ProcessLookupError:pass
+
+    def test_bmw_pages_use_the_collector_without_the_renderer(self):
+        binary=self.out/'bin-bmw';binary.mkdir();data=self.out/'data-bmw'
+        (binary/'n57-collect').write_text('#!'+sys.executable+'\n'+'''
+import socket,sys,time
+from pathlib import Path
+base=Path(sys.argv[1]);log=Path(__file__).parent/'runs.txt'
+with log.open('a') as f:f.write('START\\n')
+s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);s.bind(str(base/'ctl'));s.settimeout(.03)
+while True:
+    for p in (b'CAP fffff 0 0 DDE / test',b'T ECU identificada / valores de solo lectura',b'P 1500 200 %d 1'%int(time.monotonic()*1000)):
+        try:s.sendto(b'N57/1 '+p,str(base/'ui'))
+        except OSError:pass
+    try:
+        with log.open('a') as f:f.write(s.recv(192).decode()+'\\n')
+    except socket.timeout:pass
+''')
+        (binary/'n57-collect').chmod(0o755)
+        for name in ('n57-render','n57-restore'):
+            (binary/name).write_text('#!/bin/sh\necho GRAPHIC >> "$(dirname "$0")/runs.txt"\n');(binary/name).chmod(0o755)
+        subprocess.run([str(self.out/'supervisor'),str(binary),str(data),'bmw'],check=True,timeout=12)
+        lines=(binary/'runs.txt').read_text().splitlines()
+        self.assertEqual(lines.count('START'),1,lines);self.assertNotIn('GRAPHIC',lines)
+        self.assertTrue(any(x.startswith('N57/1 PAGE 0 ') for x in lines),lines)
+        self.assertTrue(any(x.startswith('N57/1 PAGE 1 ') for x in lines),lines)
+        self.assertEqual([p for p in data.iterdir() if p.name.startswith('run-')],[])
 
     def test_supervisor_failure_focus_and_startup_queue(self):
         for scenario in ('failure','focus','queue'):

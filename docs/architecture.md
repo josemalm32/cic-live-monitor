@@ -14,11 +14,11 @@ paths at start, so the worker never keeps a borrowed host pointer after shutdown
 
 Capabilities may arrive after `init` (CFW 0.8.6 and later deliver them when the first entry gets focus).
 The worker and the host resources are taken the first time the capabilities are present, either in
-`init` or when the user selects **Open BMW CIC Live Monitor**.
+`init` or when the user selects a row of the menu.
 
 | Component | Process | Contains | Never contains |
 |---|---|---|---|
-| `n57_monitor.so` | HmiMain | menu row, key queue, supervisor thread | LVGL, diagnosis, sockets to the ECU |
+| `n57_monitor.so` | HmiMain | menu, BMW lists, key queue, supervisor thread | LVGL, diagnosis, sockets to the ECU |
 | `n57-render` | child | LVGL 8.3.11 (static), the six pages, `dlopen` of `libcicfw-gfx.so` | diagnosis |
 | `n57-collect` | child | profile, ECU jobs, client of the shared diagnosis, CSV log, DTC reading | graphics |
 | `n57-restore` | on demand | overlay recovery through the provider | LVGL |
@@ -41,6 +41,20 @@ BGRA8888 frames. The library is never loaded inside HmiMain. There is no link wi
   closing processes without calling the host again.
 - The module is never `dlclose`d inside HmiMain.
 
+## BMW lists
+
+The rows below **Graphic view** open the list screen of CFW (`hmi_screen`). The supervisor then starts only the collector and
+opens the `ui` endpoint itself.
+
+- `src/bmw.c` turns the model into rows and applies a press. It makes no BMW call and does no I/O.
+- `src/client.c` applies the packets of the collector and sends its commands. The renderer uses the same code.
+- The worker builds the rows every 500 ms and asks CFW for a repaint only when they differ from the painted ones. It never holds
+  the module mutex while it calls CFW.
+- A press refers to the rows that were painted, not to the current ones.
+- Nothing is read while the page is hidden, except a CSV log in progress. After 20 s in the menu the collector stops. If the page
+  comes back later, the session starts again.
+- `settings.ini` is read and written by the worker, never on the HMI thread.
+
 ## Session directory
 
 Each session creates `<data_dir>/run-<pid>-<serial>/` with mode 0700. `/tmp` is not used: on the CIC
@@ -57,8 +71,8 @@ borrowed Parcel crosses a process boundary.
 | Endpoint | Direction | Carries |
 |---|---|---|
 | `super` | renderer to supervisor | READY, ALIVE, EXIT |
-| `ui` | collector to renderer, module to renderer | samples and status; keys |
-| `ctl` | renderer to collector | page and needed-signal mask, DTC read, CSV, export |
+| `ui` | collector to renderer or to the module (BMW lists), module to renderer | samples and status; keys |
+| `ctl` | renderer or module to collector | page and needed-signal mask, DTC read, CSV, export |
 
 Protocol version `N57/1`:
 
