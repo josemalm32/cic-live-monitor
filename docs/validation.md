@@ -37,7 +37,8 @@ behaviour in the vehicle.
 | IPC protocol, commands, snapshots | pass | n/a | pending |
 | Profile v1/v2/v3 parser, decoding vs EdiabasLib (26 signals, 224 comparisons) | pass | n/a | pending |
 | Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a | pending |
-| MOIP transport against a simulated server | pass | pass | n/a |
+| Shared diagnosis service of CFW 0.11.0 in front of a simulated car (Linux): identification, reads, faults, reconnection | pass | pass | pending |
+| Refresh against 0.5.10 on the same simulated diesel: pages equal within 2 %; CSV log 8 % fewer values at 100 ms per reply, 19 % at 40 ms | measured | n/a | pending |
 | Refused direct reads: F303 fallback, one job disabled, session kept (simulated F10) | pass | n/a | pending |
 | Missed, late and failed replies: session kept, values never mixed, reconnection without blanking (simulated E92 N55) | pass | n/a | pending |
 | Several values per request: `2C F0`, `F303` and `2C 10`, smaller groups when refused (simulated N55, F10, E90) | pass | n/a | pending |

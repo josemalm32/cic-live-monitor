@@ -30,6 +30,10 @@ typedef struct {
  int (*send)(void *ctx,unsigned target,unsigned tester,const unsigned char *request,unsigned size,uint32_t deadline);
  int (*receive)(void *ctx,N57DiagFrame *frame,uint32_t deadline);
  void (*close)(void *ctx);
+ /* Optional, instead of send and receive: up to three requests in a row with nothing in between. The frame
+  * is the reply to the last one, or the refusal of one before. Clearing a block that is not defined may
+  * be refused. Waits timeout_ms for each reply; result as receive. The transport discards late replies. */
+ int (*query)(void *ctx,unsigned target,const N57Step *steps,unsigned count,unsigned timeout_ms,N57DiagFrame *frame);
 } N57TransportOps;
 typedef struct {
  uintptr_t socket;
@@ -82,12 +86,9 @@ int n57_session_open_tas(N57Session *s,unsigned port,unsigned target,unsigned te
  * session intact; success closes the previous session and retains timeouts. */
 int n57_session_attach(N57Session *s,const N57TransportOps *ops,void *context,unsigned target,unsigned tester);
 void n57_session_close(N57Session *s);
-/* MOIP (127.0.0.1:10200) as model 06/<tester>; F7 reaches the DDE in the
- * E90 (car 2026-12-20). Raw KWP/UDS frames, read-only guard still applies. */
-extern unsigned n57_moip_port;
-/* 06/xx instances seen in the last registry (bitmap). */
-extern unsigned char n57_moip_models[32];
-int n57_session_open_moip(N57Session *s,unsigned target,unsigned tester);
+/* Shared diagnosis service of CFW: raw KWP/UDS frames, read-only guard still applies. A nonzero *cancel
+ * ends the call in progress. */
+int n57_session_open_shared(N57Session *s,unsigned target,const volatile int *cancel);
 /* Optional wire trace (car diagnosis): what = "tx", "rx", or a reason. */
 extern void (*n57_diag_trace)(const char *what,const unsigned char *bytes,unsigned size);
 int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,

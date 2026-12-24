@@ -87,7 +87,7 @@ void n57_session_close(N57Session *s)
 }
 int n57_session_attach(N57Session *s,const N57TransportOps *ops,void *context,unsigned target,unsigned tester)
 {
- if(!s || !ops || !ops->send || !ops->receive || !ops->close ||
+ if(!s || !ops || ((!ops->send || !ops->receive) && !ops->query) || !ops->close ||
     !target || target>255 || !tester || tester>255 || target==tester)return -1;
  n57_session_close(s);s->ops=ops;s->context=context;
  s->target=target;s->tester=tester;s->assistant=0;s->opened=1;return 0;
@@ -256,6 +256,21 @@ done:
  if(result==2 && s->sync){s->stale=1;return result;} /* a missed reply is not a lost connection */
  n57_session_close(s);return result;
 }
+/* A transport that takes whole sequences. A missed reply leaves the session open. */
+static int query_whole(N57Session *s,const N57Step *steps,unsigned count,N57Response *out)
+{
+ const N57Step *last=&steps[count-1u];N57DiagFrame f;unsigned i;int rc;
+ memset(out,0,sizeof *out);
+ for(i=0;i<count;i++)if(!n57_request_allowed(steps[i].request,steps[i].size,steps[i].prefix,steps[i].prefix_size)){
+  TRACE("request blocked by read-only guard",0,0);return -1;
+ }
+ rc=s->ops->query(s->context,s->target,steps,count,s->response_ms,&f);
+ if(rc==0 || rc==N57_RECEIVE_ERROR)return 2;
+ if(rc==1 && f.size==3 && f.bytes[0]==0x7f){out->nrc=f.bytes[2];return 1;} /* of any of the steps */
+ if(rc==1)rc=accept_uds(s,s->target,s->tester,f.bytes,f.size,last->request,last->prefix,last->prefix_size,out);
+ if(rc)n57_session_close(s);
+ return rc;
+}
 int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,
                       const unsigned char *prefix,unsigned pn,N57Response *out)
 {
@@ -264,6 +279,12 @@ int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,
  memset(out,0,sizeof *out);
  if(!s->opened){TRACE("request blocked: session closed",0,0);return -1;}
  if(!n57_request_allowed(req,size,prefix,pn)){TRACE("request blocked by read-only guard",0,0);return -1;}
+ if(s->ops && s->ops->query){
+  N57Step one;
+  if(pn>sizeof one.prefix)return -1;
+  memcpy(one.request,req,size);one.size=size;memcpy(one.prefix,prefix,pn);one.prefix_size=pn;
+  return query_whole(s,&one,1,out);
+ }
  if(s->ops)return query_raw(s,req,size,prefix,pn,out);
  sock=(N57Socket)s->socket;total=clock_ms()+s->total_ms;deadline=clock_ms()+s->response_ms;
  memset(tx,0,8);tx[5]=1;
@@ -391,28 +412,44 @@ unsigned n57_group_plan(const N57Profile *p,unsigned job,const unsigned *interva
  if(g->count!=r.count || memcmp(g->job,r.job,sizeof r.job) || memcmp(g->size,r.size,sizeof r.size))*g=r;
  return g->count;
 }
-static int group_define(N57Session *s,const N57Profile *p,const N57Group *g,int kwp,N57Response *r)
+static void set_step(N57Step *a,const char *req,unsigned size,const char *prefix,unsigned pn)
 {
- unsigned char q[N57_REQUEST_BYTES];unsigned i,k,n,at=1;int rc;
- rc=kwp?n57_session_query(s,(const unsigned char*)"\x2c\xf0\x04",3,(const unsigned char*)"\x6c\xf0",2,r):
-        n57_session_query(s,(const unsigned char*)"\x2c\x03\xf3\x03",4,(const unsigned char*)"\x6c\x03\xf3\x03",4,r);
- if(rc && !(rc==1 && r->nrc==0x31))return rc; /* 31: nothing defined yet */
- memcpy(q,kwp?"\x2c\xf0":"\x2c\x01\xf3\x03",kwp?2:4);n=kwp?2u:4u;
+ memcpy(a->request,req,size);a->size=size;memcpy(a->prefix,prefix,pn);a->prefix_size=pn;
+}
+/* Run steps in order; out is the reply to the last one, or to the one that failed. */
+static int sequence(N57Session *s,const N57Step *steps,unsigned count,N57Response *out)
+{
+ unsigned i;int rc=-1;
+ if(s->opened && s->ops && s->ops->query)return query_whole(s,steps,count,out);
+ for(i=0;i<count;i++){
+  const N57Step *a=&steps[i];
+  rc=n57_session_query(s,a->request,a->size,a->prefix,a->prefix_size,out);
+  /* Clearing a block that is not defined yet may be answered with NRC 31: nothing to clear. */
+  if(rc==1 && i+1u<count && out->nrc==0x31 && a->request[0]==0x2c &&
+     ((a->size==4 && a->request[1]==3) || (a->size==3 && a->request[2]==4)))continue;
+  if(rc)return rc;
+ }
+ return rc;
+}
+/* The request that defines the block of a group. */
+static int group_define(const N57Profile *p,const N57Group *g,int kwp,N57Step *out)
+{
+ unsigned char *q=out->request;unsigned i,k,n,at=1;
+ set_step(out,kwp?"\x2c\xf0":"\x2c\x01\xf3\x03",kwp?2u:4u,kwp?"\x6c\xf0":"\x6c\x01\xf3\x03",kwp?2u:4u);n=out->size;
  for(i=0;i<g->count;i++){
   const N57Job *j=&p->jobs[g->job[i]];const N57Step *a=&j->steps[1];
   if(kwp){
-   if(n+6u>sizeof q)return -1;
+   if(n+6u>N57_REQUEST_BYTES)return -1;
    memcpy(q+n,a->request+2,6);q[n+1]=(unsigned char)at;n+=6;at+=g->size[i];
   }else if(j->step_count){
-   k=a->size-4u;if(n+k>sizeof q)return -1;
+   k=a->size-4u;if(n+k>N57_REQUEST_BYTES)return -1;
    memcpy(q+n,a->request+4,k);n+=k;
   }else{
-   if(n+4u>sizeof q)return -1;
+   if(n+4u>N57_REQUEST_BYTES)return -1;
    memcpy(q+n,j->read.request+1,2);q[n+2]=1;q[n+3]=g->size[i];n+=4;
   }
  }
- return kwp?n57_session_query(s,q,n,(const unsigned char*)"\x6c\xf0",2,r):
-            n57_session_query(s,q,n,(const unsigned char*)"\x6c\x01\xf3\x03",4,r);
+ out->size=n;return 0;
 }
 int n57_group_read(N57Session *s,const N57Profile *p,N57Group *g,double values[N57_PROFILE_READS],
                    unsigned char valid[N57_PROFILE_READS],N57Response *r)
@@ -431,14 +468,13 @@ int n57_group_read(N57Session *s,const N57Profile *p,N57Group *g,double values[N
   }
   rc=n57_session_query(s,q,n,(const unsigned char*)"\x6c\x10",2,r);
  }else{
-  if(!g->defined){
-   rc=group_define(s,p,g,kind==BLOCK_F0,r);
-   if(rc)return rc;
-   g->defined=1;
-  }
-  pn=kind==BLOCK_F0?2u:3u;
-  rc=kind==BLOCK_F0?n57_session_query(s,(const unsigned char*)"\x21\xf0",2,(const unsigned char*)"\x61\xf0",2,r):
-                    n57_session_query(s,(const unsigned char*)"\x22\xf3\x03",3,(const unsigned char*)"\x62\xf3\x03",3,r);
+  N57Step steps[3];int kwp=kind==BLOCK_F0;
+  set_step(&steps[0],kwp?"\x2c\xf0\x04":"\x2c\x03\xf3\x03",kwp?3u:4u,kwp?"\x6c\xf0":"\x6c\x03\xf3\x03",kwp?2u:4u);
+  if(group_define(p,g,kwp,&steps[1]))return -1;
+  pn=kwp?2u:3u;
+  set_step(&steps[2],kwp?"\x21\xf0":"\x22\xf3\x03",pn,kwp?"\x61\xf0":"\x62\xf3\x03",pn);
+  rc=g->defined?sequence(s,&steps[2],1,r):sequence(s,steps,3,r);
+  if(!rc)g->defined=1;
  }
  if(rc)return rc;
  if(r->size!=pn+total)return -1; /* the values cannot be told apart */
@@ -454,7 +490,7 @@ int n57_group_read(N57Session *s,const N57Profile *p,N57Group *g,double values[N
 int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,
                  double values[N57_PROFILE_READS],N57Response *r)
 {
- const N57Job *j;unsigned i;int rc;double temp[N57_PROFILE_READS];
+ const N57Job *j;unsigned i;int rc;double temp[N57_PROFILE_READS];N57Step steps[N57_JOB_STEPS+1];
  if(job>=p->job_count)return -1;
  j=&p->jobs[job];
  /* Do not mutate a dynamic DID until the whole job has passed validation. */
@@ -463,16 +499,11 @@ int n57_job_read(N57Session *s,const N57Profile *p,unsigned job,
  for(i=0;i<j->step_count;i++){
   const N57Step *a=&j->steps[i];
   if(!n57_request_allowed(a->request,a->size,a->prefix,a->prefix_size))return -1;
+  steps[i]=*a;
+  if(a->request[1]==0xf0)steps[i].prefix_size=2; /* KWP: only 6C <local id> is certain; no real answer was available */
  }
- for(i=0;i<j->step_count;i++){
-  const N57Step *a=&j->steps[i];
-  /* KWP: only 6C <local id> is certain; the profiles were made without a real answer. */
-  rc=n57_session_query(s,a->request,a->size,a->prefix,a->request[1]==0xf0?2u:a->prefix_size,r);
-  /* Clearing a block that is not defined yet may be answered with NRC 31: nothing to clear. */
-  if(rc==1 && r->nrc==0x31 && ((a->size==4 && a->request[1]==3) || (a->size==3 && a->request[2]==4)))continue;
-  if(rc)return rc;
- }
- rc=n57_session_query(s,j->read.request,j->read.size,j->read.prefix,j->read.prefix_size,r);
+ steps[i]=j->read;
+ rc=sequence(s,steps,i+1u,r);
  if(rc)return rc;
  for(i=0;i<p->count;i++)if(p->reads[i].job==job && n57_decode(&p->reads[i],r->bytes,r->size,&temp[i])){
   TRACE("DDE payload could not be decoded",0,0);return -1;

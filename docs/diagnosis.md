@@ -7,12 +7,18 @@ needs HSFZ, a cable or a laptop. Everything is **read-only**.
 
 ## Route
 
-The collector opens a TCP connection to the CIC's MOIP service (`127.0.0.1:10200`), registers as
-diagnosis model `06/F7` and sends KWP requests as FktID `0050`. The JBE gateway forwards testers F7
-and FA to PT-CAN, where the DDE answers. The transport is `src/moip.c`, attached to the generic
-`N57Session` through `N57TransportOps`. It implements the same protocol as CFW's
-[`cicfw/diag.h`](https://github.com/josemalm32/cic-plugin-framework/blob/main/docs/moip-api.md); N57 will
-switch to the CFW copy when the SDK exports it.
+The collector asks CFW's shared diagnosis service (`cfwdiagd`, `127.0.0.1:10210`). The service owns the only
+connection to the CIC's MOIP service (`127.0.0.1:10200`), registers as a diagnosis model and sends requests as FktID
+`0050`. It finds the tester that reaches the ECUs (FA first, then F7 and the others the CIC offers), queues the requests
+of every app, leaves 10 ms between them and discards late replies. The JBE gateway forwards testers F7
+and FA to PT-CAN, where the DDE answers.
+
+The client is `src/shared.c`, attached to the generic `N57Session` through `N57TransportOps.query`. It uses CFW's
+[`cicfw/diagc.h`](https://github.com/josemalm32/cic-plugin-framework/blob/main/docs/develop/moip-api.md#shared-service),
+copied to `third_party/cfw-diag` and pinned in `dependencies.lock.json`.
+
+A block of values (`2C F0`, `F303`) is cleared, defined and read in one call, with nothing in between. Later reads only send
+the read. If another app defined that block meanwhile, the service answers NRC 31 and the collector defines it again.
 
 Car evidence, E90 2009, N57, 2026-12-20:
 
@@ -77,7 +83,7 @@ static v1 identification candidate with `verified 1` and `evidence identificatio
 
 The built-in catalog in `profiles/ef.inc` matches the ECU address, protocol and BMW
 identifier before selecting live-data jobs. KWP uses the diagnostic index and variant,
-UDS uses the F150 index, requested over MOIP through testers F7, FA and F4 in turn. When F150
+UDS uses the F150 index. When F150
 gets no answer, `22 F18C` (ECU serial) is requested and logged to show whether the route reaches the
 ECU; it never verifies an identity. Unknown identifiers stop live polling. External profiles
 require an exact identity match. Fault reads require a separate verified definition.
@@ -164,4 +170,4 @@ carrier wrapping UDS in `31 01 0F 0B`. In the car only the HSFZ ACK ever arrived
 HmiMain showed that the stock router instance does not forward local testers to CAN. MOIP, the service the
 CIC's own diagnosis clients use, did reach the ECUs; that is the transport in use since 0.3.0. The collector
 picks the transport from the profile version: **v3 (KWP) uses MOIP**. Since 0.5.1 UDS identification
-(v2) also uses MOIP. The HSFZ/Tester Assistant path in `src/transport.c` is kept for host tests.
+(v2) also uses MOIP. Since 0.6.0 both go through CFW's shared service. The HSFZ/Tester Assistant path in `src/transport.c` is kept for host tests.

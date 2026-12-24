@@ -30,7 +30,17 @@ static int receive_(void *ctx,N57DiagFrame *frame,uint32_t deadline)
  b->received_deadline[at]=deadline;*frame=b->frames[at];return b->results[at];
 }
 static void close_(void *ctx){Backend *b=ctx;++b->closes;}
-static const N57TransportOps ops={send_,receive_,close_};
+static const N57TransportOps ops={send_,receive_,close_,NULL};
+/* A transport that takes whole sequences: the answer of frames[0]. */
+static int whole_(void *ctx,unsigned target,const N57Step *steps,unsigned count,unsigned timeout_ms,N57DiagFrame *frame)
+{
+ Backend *b=ctx;unsigned i;
+ b->sends=count;b->target=target;b->delay=timeout_ms;
+ for(i=0;i<count && i<4;i++)memcpy(b->requests[i],steps[i].request,steps[i].size);
+ if(!b->count)return 0;
+ *frame=b->frames[0];return b->results[0];
+}
+static const N57TransportOps whole={NULL,NULL,close_,whole_};
 static const unsigned char req[]={0x22,0xf1,0x50},pre[]={0x62,0xf1,0x50};
 static void add(Backend *b,unsigned source,unsigned target,const unsigned char *bytes,unsigned size)
 {
@@ -159,6 +169,25 @@ int main(void)
   start(&s,&b);s.sync=2;s.stale=1;assert(n57_session_query(&s,rd,2,rp,2,&r)==2 && b.sends==1 && s.opened && s.stale);
   assert(!memcmp(b.requests[0],"\x22\xf1\x50",3));
   b.at=0;b.count=1;b.results[0]=-1;assert(n57_session_query(&s,rd,2,rp,2,&r)==-1 && !s.opened && b.closes==1);
+ }
+{
+  /* Whole sequences: block cleared, defined and read in one call; then only read. */
+  static const unsigned char block[]={0x62,0xf3,0x03,1,2},refused[]={0x7f,0x2c,0x31};
+  N57Profile p;N57Group g;double values[N57_PROFILE_READS];unsigned char valid[N57_PROFILE_READS];
+  memset(&p,0,sizeof p);p.version=2;p.job_count=2;
+  for(i=0;i<2;i++){N57Step *a=&p.jobs[i].read;a->size=3;a->request[0]=0x22;a->request[1]=(unsigned char)(0x40+i);a->prefix_size=3;a->prefix[0]=0x62;a->prefix[1]=a->request[1];}
+  memset(&g,0,sizeof g);g.count=2;g.job[1]=1;g.size[0]=g.size[1]=1;
+  memset(&b,0,sizeof b);n57_session_init(&s);assert(!n57_session_attach(&s,&whole,&b,0x12,0xf4));
+  add(&b,0,0,block,5);
+  assert(!n57_group_read(&s,&p,&g,values,valid,&r) && g.defined && b.sends==3 && b.target==0x12 && b.delay==2000);
+  assert(!memcmp(b.requests[0],"\x2c\x03\xf3\x03",4) && !memcmp(b.requests[1],"\x2c\x01\xf3\x03\x40\x00\x01\x01\x41\x00\x01\x01",12));
+  assert(!memcmp(b.requests[2],"\x22\xf3\x03",3));
+  assert(!n57_group_read(&s,&p,&g,values,valid,&r) && b.sends==1 && !memcmp(b.requests[0],"\x22\xf3\x03",3));
+  g.defined=0;b.count=0;add(&b,0,0,refused,3);
+  assert(n57_group_read(&s,&p,&g,values,valid,&r)==1 && r.nrc==0x31 && !g.defined && s.opened);
+  b.count=0;assert(query(&s,&r)==2 && s.opened && !b.closes);
+  b.count=1;b.results[0]=N57_RECEIVE_ERROR;assert(query(&s,&r)==2 && s.opened);
+  b.results[0]=-1;assert(query(&s,&r)==-1 && !s.opened && b.closes==1);
  }
 #ifdef _WIN32
  /* Raw close must not consume another owner's Winsock startup reference. */

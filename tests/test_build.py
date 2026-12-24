@@ -36,6 +36,14 @@ class BuildTests(unittest.TestCase):
         self.assertIn('#define N57_VERSION "' + plugin['version'] + '"',
                       (ROOT/'include/n57/core.h').read_text(encoding='utf8'))
 
+    def test_diagnosis_client_is_the_pinned_copy(self):
+        lock = json.loads((ROOT/'dependencies.lock.json').read_text())
+        base = ROOT/'third_party/cfw-diag'
+        found = {p.relative_to(base).as_posix(): hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+                 for p in base.rglob('*') if p.is_file() and p.name != 'SOURCE.txt'}
+        self.assertEqual(found, lock['cfw']['diagnosis_client'])
+        self.assertIn(lock['cfw']['revision'], (base/'SOURCE.txt').read_text())
+
     def test_self_consistent_but_unpinned_headers_are_rejected(self):
         spec=importlib.util.spec_from_file_location('n57_build',ROOT/'tools/build.py')
         build=importlib.util.module_from_spec(spec);spec.loader.exec_module(build)

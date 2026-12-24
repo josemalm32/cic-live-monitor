@@ -2,6 +2,16 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.6.0 - Shared diagnosis
+
+- The app reads the engine through the shared diagnosis service of CFW instead of a connection of its own, so BMW Alerts and
+  BMW Diagnostics can run at the same time without disturbing it. The app on the screen goes first.
+- A block of values is cleared, defined and read as one request that no other app can interrupt.
+- The service finds the route to the engine and keeps it for the other apps.
+- There is a pause of 10 ms between requests to the car. It is not noticeable on the pages; with the CSV log on, which reads
+  without rest, fewer values per second are recorded.
+- Needs CFW 0.11.0.
+
 ## 0.5.10 - RPM and power back, layouts on every engine
 
 - The four Driving layouts work on every engine with a Driving page. They needed RPM, boost, power, torque, oil and

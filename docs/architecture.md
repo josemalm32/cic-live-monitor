@@ -5,7 +5,7 @@
 ## Boundaries
 
 CFW loads `n57_monitor.so` through `cicfw_module_query` (module ABI 1). `plugin.ini` requires
-framework ABI 4 and puts the entry in the **Vehicle information** section (`menu=VehicleInformation`).
+framework ABI 6 and puts the entry in the **Vehicle information** section (`menu=VehicleInformation`).
 Only CFW knows the BMW HMI and the GF/layer manager.
 
 The module checks `struct_size`, the key and visibility capabilities, the graphics provider path, the
@@ -20,7 +20,7 @@ The worker and the host resources are taken the first time the capabilities are 
 |---|---|---|---|
 | `n57_monitor.so` | HmiMain | menu row, key queue, supervisor thread | LVGL, diagnosis, sockets to the ECU |
 | `n57-render` | child | LVGL 8.3.11 (static), the six pages, `dlopen` of `libcicfw-gfx.so` | diagnosis |
-| `n57-collect` | child | profile, KWP jobs, MOIP transport, CSV log, DTC reading | graphics |
+| `n57-collect` | child | profile, ECU jobs, client of the shared diagnosis, CSV log, DTC reading | graphics |
 | `n57-restore` | on demand | overlay recovery through the provider | LVGL |
 
 The renderer loads the public graphics library path lent by the host, queries `CicFwGfxV1` and presents
@@ -135,7 +135,9 @@ signals the engine has, for the layouts and for the reads.
 |---|---|
 | Group of values refused, or unanswered twice | Session kept; half as many values per request while this ECU answers |
 | Value out of range | Only that value is discarded |
-| Reply missed (MOIP) | Session kept; the ECU identifies itself again before the next read, which discards late replies |
+| Reply missed | Session kept; the shared service has the ECU identify itself before the next read, which discards late replies |
+| Another app defined the block of values | The block is defined again, no wrong value is shown |
+| Shared diagnosis service missing | No value is read; the status says that the service is not available |
 | Link lost or three failed reads in a row | Session closed, ECU identified again before the next job; the last values stay until they expire |
 | Preparation step of a job fails | The read is not sent |
 | Profile unverified or identity mismatch | No engine value is read; DTC disabled |
@@ -145,7 +147,8 @@ signals the engine has, for the layouts and for the reads.
 ## Dependency on CFW
 
 Generic code and its tests live in `cic-plugin-framework`. This repository pins one revision of the
-public SDK in `dependencies.lock.json` and holds no copy, submodule or patch of the framework. Without a
+public SDK in `dependencies.lock.json` and holds no submodule or patch of the framework; the
+client of the shared diagnosis is a pinned copy in `third_party/cfw-diag`. Without a
 compatible CFW the app does not open. The build reads only the public headers.
 
 CFW provides the graphics provider and the native runtime; **LVGL is linked statically into

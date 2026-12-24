@@ -12,6 +12,7 @@ import time
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
+LIB=ROOT/'third_party/cfw-diag'
 
 @unittest.skipUnless(sys.platform.startswith('linux'),'POSIX process/socket integration runs on Linux')
 class RuntimeTests(unittest.TestCase):
@@ -19,9 +20,12 @@ class RuntimeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.temp=tempfile.TemporaryDirectory(prefix='n57-integration-')
         cls.out=Path(cls.temp.name)
-        subprocess.run(['gcc','-std=gnu99','-D_POSIX_C_SOURCE=200809L','-I'+str(ROOT/'include'),
-                        *[str(ROOT/'src'/s) for s in ('core.c','control.c','ipc.c','profile.c','transport.c','moip.c','storage.c','collector.c')],
-                        '-lm','-o',str(cls.out/'n57-collect')],check=True)
+        subprocess.run(['gcc','-std=gnu99','-D_DEFAULT_SOURCE','-I'+str(ROOT/'include'),
+                        *[str(ROOT/'src'/s) for s in ('core.c','control.c','ipc.c','profile.c','transport.c','shared.c','storage.c','collector.c')],
+                        '-I'+str(LIB),str(LIB/'client.c'),str(LIB/'moip.c'),'-lm','-o',str(cls.out/'n57-collect')],check=True)
+        # The real shared service of CFW, in front of each simulated car.
+        subprocess.run(['gcc','-std=gnu99','-I'+str(LIB),str(LIB/'diagd.c'),str(LIB/'moip.c'),'-lpthread',
+                        '-o',str(cls.out/'cfwdiagd')],check=True)
         sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
         subprocess.run(['gcc','-std=gnu99','-D_POSIX_C_SOURCE=200809L','-I'+str(ROOT/'include'),
                         '-I'+str(sdk/'include'),*[str(ROOT/'src'/s) for s in ('core.c','ipc.c','module.c')],
@@ -29,6 +33,12 @@ class RuntimeTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):cls.temp.cleanup()
+
+    def start_service(self):
+        service=subprocess.Popen([str(self.out/'cfwdiagd')])
+        self.addCleanup(lambda:(service.kill(),service.wait()))
+        time.sleep(.3)
+        return service
 
     @classmethod
     def build_renderer(cls):
@@ -331,84 +341,84 @@ while True:
                 self.assertIn(b'app_tx=0',log)
                 self.assertNotIn(b'fixture',log)
 
-    def test_identification_mode_never_reads_dtc(self):
-        from test_jobs import receive,frame
-        session=self.out/'identify';session.mkdir()
-        data=self.out/'data';data.mkdir(exist_ok=True)
-        (data/'n57-d73-ident.profile').write_text((ROOT/'profiles/n57-d73-ident.profile').read_text())
-        ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(3)
-        requests=[];done=threading.Event()
-        server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        server.bind(('127.0.0.1',6801));server.listen(4);server.settimeout(.1)
-        def responder():
+    def simulated_car(self,answer):
+        """MOIP server that offers 06/FA. answer(request) -> reply as hex, None for silence, or 'close'."""
+        requests=[];done=threading.Event();server=socket.socket()
+        server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.1);self.start_service()
+        def packet(body):return struct.pack('>H',len(body)+2)+body
+        def exact(c,n):
+            out=b''
+            while len(out)<n:
+                part=c.recv(n-len(out))
+                if not part:raise EOFError
+                out+=part
+            return out
+        def serve():
             while not done.is_set():
                 try:c,_=server.accept()
                 except socket.timeout:continue
                 with c:
-                    requests.append(receive(c))
-                    c.sendall(frame(1,bytes.fromhex('f0f471010f0b12000662f150010203')))
-        thread=threading.Thread(target=responder,daemon=True);thread.start()
+                    c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004000006fa')))
+                    try:
+                        while True:
+                            body=exact(c,struct.unpack('>H',exact(c,2))[0]-2)
+                            if body[:2]!=b'\x02\xdb':continue
+                            q=body[12:].hex();requests.append(q);h=answer(q)
+                            if h=='close':break
+                            if h:c.sendall(packet(bytes([2,0xdb,0,0,6,0xfa,0,0x50,0x0c,0,0x12,0xfa])+bytes.fromhex(h)))
+                    except (EOFError,ConnectionError):pass
+        thread=threading.Thread(target=serve,daemon=True);thread.start()
+        self.addCleanup(lambda:(done.set(),thread.join(2),server.close()))
+        return requests
+
+    def test_identification_mode_never_reads_dtc(self):
+        session=self.out/'identify';session.mkdir()
+        data=self.out/'data';data.mkdir(exist_ok=True)
+        (data/'n57-d73-ident.profile').write_text((ROOT/'profiles/n57-d73-ident.profile').read_text())
+        ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(3)
+        requests=self.simulated_car(lambda q:'62f150010203' if q=='22f150' else '7f%s12'%q[:2])
         process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--identify',str(os.getpid())],stdout=subprocess.DEVNULL)
         try:
-            deadline=time.monotonic()+3
-            while not requests and time.monotonic()<deadline:
+            deadline=time.monotonic()+10
+            while '22f150' not in requests and time.monotonic()<deadline:
                 try:ui.recv(192)
                 except socket.timeout:pass
-            self.assertTrue(requests,'identification query was not sent')
+            self.assertIn('22f150',requests,'identification query was not sent')
             for _ in range(3):ui.sendto(b'N57/1 C 1 DTC',str(session/'ctl'));time.sleep(.1)
-            self.assertEqual(requests,[(1,bytes.fromhex('f4f031010f0b12000322f150'))])
+            self.assertEqual(set(requests),{'1a80','22f150'})   # 1a80: the service looks for the route
         finally:
-            process.terminate();process.wait(timeout=4);done.set();thread.join(2);server.close();ui.close()
+            process.terminate();process.wait(timeout=4);ui.close()
 
     def test_real_jobs_reidentify_and_prepare_after_disconnect(self):
-        from test_jobs import PROFILE,receive,frame
+        from test_jobs import PROFILE
         session=self.out/'real-jobs';session.mkdir();data=self.out/'real-data';data.mkdir()
         (data/'dde.profile').write_text(PROFILE)
         ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
-        requests=[];errors=[];done=threading.Event()
-        server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        server.bind(('127.0.0.1',6801));server.listen(4);server.settimeout(.2)
-        def responder():
-            try:
-                for connection in range(2):
-                    while not done.is_set():
-                        try:c,_=server.accept();break
-                        except socket.timeout:continue
-                    else:return
-                    with c:
-                        c.settimeout(.2);sequence=[]
-                        while not done.is_set():
-                            try:kind,body=receive(c)
-                            except socket.timeout:continue
-                            except EOFError:break
-                            self.assertEqual(kind,1);self.assertEqual(body[:7],bytes.fromhex('f4f031010f0b12'))
-                            self.assertEqual(struct.unpack('>H',body[7:9])[0],len(body)-9)
-                            q=body[9:].hex();sequence.append(q);requests.append((connection,q))
-                            answers={'22f150':'62f150010203','2c03f303':'6c03f303',
-                                     '2c01f3031234010212350102':'6c01f303','22f303':'62f303177004b0',
-                                     '19020c':'5902ff1234560c'}
-                            self.assertIn(q,answers)
-                            answer=bytes.fromhex(answers[q])
-                            c.sendall(frame(1,bytes.fromhex('f0f471010f0b12')+struct.pack('>H',len(answer))+answer))
-                            if connection==0 and q=='22f303':break
-                        self.assertEqual(sequence[:4],['22f150','2c03f303','2c01f3031234010212350102','22f303'])
-            except Exception as e:errors.append(e)
-        thread=threading.Thread(target=responder,daemon=True);thread.start()
+        reads=[]
+        def answer(q):
+            if q=='22f303':
+                reads.append(q)
+                if len(reads)==1:return 'close'
+            return {'22f150':'62f150010203','2c03f303':'6c03f303','2c01f3031234010212350102':'6c01f303',
+                    '22f303':'62f303177004b0','19020c':'5902ff1234560c'}.get(q,'7f%s12'%q[:2])
+        requests=self.simulated_car(answer)
         process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],stdout=subprocess.DEVNULL)
         try:
-            deadline=time.monotonic()+14;seen=False
+            deadline=time.monotonic()+20;seen=False
             while time.monotonic()<deadline:
                 try:packet=ui.recv(192)
                 except socket.timeout:continue
-                if (1,'22f303') in requests:
-                    ui.sendto(b'N57/1 C 1 DTC',str(session/'ctl'))
+                if len(reads)>1:ui.sendto(b'N57/1 C 1 DTC',str(session/'ctl'))
                 if b'DTC 123456 / estado 0C' in packet:seen=True;break
             self.assertTrue(seen,requests)
-            self.assertEqual(sum(q=='22f150' for _,q in requests),2)
-            self.assertEqual(sum(q=='19020c' for _,q in requests),1)
+            block=['2c03f303','2c01f3031234010212350102','22f303']
+            at=[i for i,q in enumerate(requests) if q=='22f303'][:2]
+            for i in at:self.assertEqual(requests[i-2:i+1],block,requests)   # defined again after the lost connection
+            self.assertIn('22f150',requests[at[0]:at[1]],'values read before the ECU was identified again')
+            self.assertEqual(requests.count('19020c'),1)
         finally:
-            process.terminate();process.wait(timeout=4);done.set();thread.join(2);server.close();ui.close()
-        if errors:raise errors[0]
+            process.terminate();process.wait(timeout=4);ui.close()
 
     def test_refused_reads_use_the_dynamic_block_or_are_disabled(self):
         """F10 diesel, 2026-12-22: only 06/FA answers and every direct 22 <did> gets NRC 31."""
@@ -416,7 +426,7 @@ while True:
         ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
         requests=[];errors=[];done=threading.Event()
         server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2)
+        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2);self.start_service()
         def packet(body):return struct.pack('>H',len(body)+2)+body
         def exact(c,n):
             out=b''
@@ -491,7 +501,7 @@ while True:
         ident='5a80'+'00'*8+'000159512012'+'00'*44
         state={'connections':0,'idents':[],'reads':0,'faults':[],'defined':[]};errors=[];done=threading.Event()
         server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2)
+        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2);self.start_service()
         def packet(body):return struct.pack('>H',len(body)+2)+body
         def exact(c,n):
             out=b''
@@ -507,15 +517,15 @@ while True:
                     except socket.timeout:continue
                     state['connections']+=1;state['idents'].append(0);block=None
                     with c:
-                        c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004000006f7')))
+                        c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004000006fa')))
                         try:
                             while True:
                                 body=exact(c,struct.unpack('>H',exact(c,2))[0]-2)
                                 if body[:2]==b'\x01\x00':            # registered: farewell of the previous session
                                     c.sendall(packet(bytes.fromhex('02db000002000a000c0000')));continue
                                 if body[:2]!=b'\x02\xdb':continue
-                                q=body[12:].hex();head=bytes([2,0xdb,0,0,6,0xf7,0,0x50])
-                                def reply(h):c.sendall(packet(head+bytes([0x0c,0,0x12,0xf7])+bytes.fromhex(h)))
+                                q=body[12:].hex();head=bytes([2,0xdb,0,0,6,0xfa,0,0x50])
+                                def reply(h):c.sendall(packet(head+bytes([0x0c,0,0x12,0xfa])+bytes.fromhex(h)))
                                 if q=='1a80':state['idents'][-1]+=1;reply(ident)
                                 elif q=='2cf004':reply('6cf0')
                                 elif q.startswith('2cf002'):
@@ -550,7 +560,7 @@ while True:
         self.assertEqual(state['faults'],['lost','late','most','closed'],text)
         self.assertGreaterEqual(state['reads'],40,text)
         self.assertEqual(state['connections'],2,'only the closed connection is reopened\n'+text)
-        self.assertEqual(state['idents'][0],4,text)                    # identification and one per missed reply
+        self.assertEqual(state['idents'][0],5,text)                    # route, identification and one per missed reply
         self.assertEqual({k:values.get(k) for k in (2,3,4)},{2:{90.0},3:{960.0},4:{1000.0}},text)
         self.assertEqual(blanked,[],text)
         self.assertEqual(state['defined'][:7],[1]*6+[6],'read alone once, then together')
@@ -565,7 +575,7 @@ while True:
         ids={'1881':'0e10','0005':'7d','0458':'4650','0454':'0000','0c1c':'8000','076d':'4000','07d1':'6400'}
         requests=[];errors=[];done=threading.Event()
         server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2)
+        server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2);self.start_service()
         def packet(body):return struct.pack('>H',len(body)+2)+body
         def exact(c,n):
             out=b''
@@ -580,7 +590,7 @@ while True:
                     try:c,_=server.accept()
                     except socket.timeout:continue
                     with c:
-                        c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004000006f7')))
+                        c.sendall(packet(bytes.fromhex('0304'))+packet(bytes.fromhex('02db000002000a000c0004000006fa')))
                         try:
                             while True:
                                 body=exact(c,struct.unpack('>H',exact(c,2))[0]-2)
@@ -589,7 +599,7 @@ while True:
                                 if q=='1a80':h='5a80'+'00'*8+'001057440000'+'00'*44
                                 elif q[:4]=='2c10':h='7f2c31' if len(asked)>8 else '6c10'+''.join(ids.get(i,'2000') for i in asked)
                                 else:h='7f%s11'%q[:2]
-                                c.sendall(packet(bytes([2,0xdb,0,0,6,0xf7,0,0x50,0x0c,0,0x12,0xf7])+bytes.fromhex(h)))
+                                c.sendall(packet(bytes([2,0xdb,0,0,6,0xfa,0,0x50,0x0c,0,0x12,0xfa])+bytes.fromhex(h)))
                         except (EOFError,ConnectionError):pass
             except Exception as e:errors.append(e)
         thread=threading.Thread(target=serve,daemon=True);thread.start()
@@ -609,7 +619,7 @@ while True:
             log.seek(0);text=log.read().decode(errors='replace');log.close()
         if errors:raise errors[0]
         self.assertIn('profile=D73N57B0',text)
-        self.assertEqual(requests.count('1a80'),1,'the session was dropped\n'+text)
+        self.assertEqual(requests.count('1a80'),2,'the session was dropped\n'+text)  # route and identification
         self.assertEqual({k:values.get(k) for k in (0,1,2,4)},{0:{1800.0},1:{85.0},2:{80.0},4:{1000.0}},text)
         sizes=[(len(q)-4)//4 for q in requests if q[:4]=='2c10']
         self.assertEqual(sum(n>8 for n in sizes),1,'one refusal is enough\n'+text)

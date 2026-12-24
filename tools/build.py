@@ -211,7 +211,7 @@ def main():
             raise ValueError('Generate the local DTC table first')
         ipc=c.compile(ROOT/'src/ipc.c',common)
         if args.private_profile:common.append('-DN57_DTC_TABLE')
-        profile=c.compile(ROOT/'src/profile.c',common);transport=c.compile(ROOT/'src/transport.c',common);moip=c.compile(ROOT/'src/moip.c',common)
+        profile=c.compile(ROOT/'src/profile.c',common);transport=c.compile(ROOT/'src/transport.c',common);diag=[*common,'-Ithird_party/cfw-diag'];shared=[c.compile(ROOT/f,diag) for f in ('src/shared.c','third_party/cfw-diag/client.c','third_party/cfw-diag/moip.c')]
         storage=c.compile(ROOT/'src/storage.c',common)
         control=c.compile(ROOT/'src/control.c',common)
         runtime=c.compile(ROOT/'src/renderer.c',[*flags,*common])
@@ -225,7 +225,7 @@ def main():
         render_libs=['-lm','-lsocket']
         binaries={'n57-render':c.link('n57-render',render_objs,render_libs),
                   'n57-restore':c.link('n57-restore',[c.compile(ROOT/'src/restore.c',common)]),
-                  'n57-collect':c.link('n57-collect',[core,control,ipc,storage,profile,transport,moip,c.compile(ROOT/'src/collector.c',common)],['-lm','-lsocket']),
+                  'n57-collect':c.link('n57-collect',[core,control,ipc,storage,profile,transport,*shared,c.compile(ROOT/'src/collector.c',common)],['-lm','-lsocket']),
                   }
         module=c.compile(ROOT/'src/module.c',[*common,'-fPIC'])
         binaries['n57_monitor.so']=c.link('n57_monitor.so',[module,ipc,core],['-shared','-Wl,-z,defs','-lsocket','-lm'])

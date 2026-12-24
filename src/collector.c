@@ -38,87 +38,27 @@ static void log_identity(const N57Response *r,const char *profile)
  for(i=from;i<to && i<r->size;i++)sprintf(hex+(i-from)*2,"%02X",r->bytes[i]);
  fprintf(stderr,"[collector %lu] ECU index=%s profile=%s\n",(unsigned long)n57_now(),hex,profile);
 }
-/* Log the diagnosis instances the CIC offers, once per change. */
-static void log_models(void)
+/* Ask for the KWP (1A 80) and UDS (22 F1 50) identification in one session, which stays open on
+   success. The shared service finds the route to the ECU. Result as n57_session_query. */
+static int identify(N57Session *s,const N57Profile *p,int automatic,N57Response *r,int *kwp)
 {
- static unsigned char last[32];static int logged;char line[200];unsigned i,at=0;
- if(logged && !memcmp(last,n57_moip_models,sizeof last))return;
- memcpy(last,n57_moip_models,sizeof last);logged=1;line[0]=0;
- for(i=0;i<256u && at+4u<sizeof line;i++)if(last[i>>3]&(1u<<(i&7u))){sprintf(line+at," %02X",i);at+=3u;}
- fprintf(stderr,"[collector %lu] MOIP registry 06:%s\n",(unsigned long)n57_now(),line);
-}
-static int open_moip(N57Session *s,unsigned target,unsigned tester)
-{
- int rc=n57_session_open_moip(s,target,tester);log_models();
- if(rc)fprintf(stderr,"[collector %lu] MOIP 06/%02X open failed\n",(unsigned long)n57_now(),tester);
- return rc;
-}
-static int offers(unsigned tester){return n57_moip_models[tester>>3]>>(tester&7u)&1;}
-/* Tester that answered last (0: none yet). It is retried three times before searching again. */
-static unsigned route,route_failures;
-/* Next tester not tried in this round: F7, FA, F4 and any other instance the CIC offers,
-   then those of F7, FA, F4 it does not offer. 0: round finished. */
-static unsigned next_route(const unsigned char *tried)
-{
- static const unsigned char known[]={0xf7,0xfa,0xf4};unsigned i;
-#define UNTRIED(t) (!(tried[(t)>>3]>>((t)&7u)&1u))
- for(i=0;i<sizeof known;i++)if(offers(known[i]) && UNTRIED(known[i]))return known[i];
- for(i=0xe0;i<0xff;i++)if(offers(i) && UNTRIED(i))return i;
- for(i=0;i<sizeof known;i++)if(UNTRIED(known[i]))return known[i];
-#undef UNTRIED
- return 0;
-}
-/* Ask for the KWP (1A 80) and UDS (22 F1 50) identification in one session, which
-   stays open on success. protocols: 1 KWP, 2 UDS. Result as n57_session_query. */
-static int probe(N57Session *s,unsigned target,unsigned tester,unsigned protocols,N57Response *r,int *kwp)
-{
- static const unsigned char req[2][3]={{0x1a,0x80,0},{0x22,0xf1,0x50}};
- unsigned k,guard;int result=2;
+ static const unsigned char req[2][3]={{0x1a,0x80,0},{0x22,0xf1,0x50}},pre[2][3]={{0x5a,0x80,0},{0x62,0xf1,0x50}};
+ unsigned protocols=automatic?3u:(p->version==3?1u:2u),k,nrc=0,usual=s->response_ms;int rc=-1,result=2;
  memset(r,0,sizeof *r);
- if(s->opened)n57_session_close(s);
- if(open_moip(s,target,tester))return -1;
- for(k=0;k<2;k++){
-  uint32_t deadline;
-  if(!(protocols&(1u<<k)))continue;
-  if(s->ops->send(s->context,target,tester,req[k],k?3u:2u,n57_now()+1000u)){result=-1;break;}
-  deadline=n57_now()+1000u;
-  for(guard=0;guard<64u;guard++){
-   N57DiagFrame f;int n=s->ops->receive(s->context,&f,deadline),uds;
-   if(!n)break;
-   if(n<0){result=-1;goto done;}
-   if(f.source!=target || f.target!=tester || !f.size)continue;
-   if(f.size==3 && f.bytes[0]==0x7f){
-    if(f.bytes[1]!=0x1a && f.bytes[1]!=0x22)continue;
-    if(f.bytes[2]==0x78){deadline=n57_now()+5000u;continue;}
-    r->nrc=f.bytes[2];result=1;
-    if(f.bytes[1]==req[k][0])break;
-    continue;
-   }
-   uds=f.size>3 && f.bytes[0]==0x62 && f.bytes[1]==0xf1 && f.bytes[2]==0x50;
-   if((!uds && !(f.size>2 && f.bytes[0]==0x5a && f.bytes[1]==0x80)) || !(protocols&(uds?2u:1u)))continue;
-   memcpy(r->bytes,f.bytes,f.size);r->size=f.size;r->nrc=0;*kwp=!uds;
-   return 0;
+ if(!n57_session_open_shared(s,p->target,(const volatile int*)&stopped)){
+  s->response_ms=1000;
+  for(k=0;k<2;k++){
+   if(!(protocols&(1u<<k)))continue;
+   rc=n57_session_query(s,req[k],k?3u:2u,pre[k],k?3u:2u,r);
+   if(rc<=0)break;
+   if(rc==1){result=1;nrc=r->nrc;}
   }
+  s->response_ms=usual;*kwp=k==0;
+  if(rc>0){rc=result;r->nrc=nrc;}
+  if(rc)n57_session_close(s);
  }
-done:n57_session_close(s);return result;
-}
-/* One tester per call, so the screen and the keys stay alive between attempts.
-   *again: call back at once, the round has testers left. */
-static int identify(N57Session *s,const N57Profile *p,int automatic,N57Response *r,int *kwp,unsigned *used,int *again)
-{
- static unsigned char tried[32];static unsigned target,dropped;unsigned tester;int rc;
- if(target!=p->target){target=p->target;route=dropped=0;memset(tried,0,sizeof tried);}
- tester=route?route:next_route(tried);
- rc=probe(s,p->target,tester,automatic?3u:(p->version==3?1u:2u),r,kwp);
- *used=tester;*again=0;
- fprintf(stderr,"[collector %lu] identify MOIP 06/%02X ECU=%02X rc=%d nrc=%02X %s bytes=%u\n",
-         (unsigned long)n57_now(),tester,p->target,rc,r->nrc,rc?"-":(*kwp?"KWP":"UDS"),r->size);
- if(!rc){route=tester;route_failures=dropped=0;memset(tried,0,sizeof tried);return 0;}
- if(route){if(++route_failures>=3){route=route_failures=0;*again=1;}return rc;}
- /* A broken connection says nothing about the route: repeat it once. */
- if(rc<0 && !dropped){dropped=1;*again=1;return rc;}
- dropped=0;tried[tester>>3]|=(unsigned char)(1u<<(tester&7u));
- if(next_route(tried))*again=1;else memset(tried,0,sizeof tried);
+ fprintf(stderr,"[collector %lu] identify ECU=%02X rc=%d nrc=%02X %s bytes=%u\n",
+         (unsigned long)n57_now(),p->target,rc,r->nrc,rc?"-":(*kwp?"KWP":"UDS"),r->size);
  return rc;
 }
 /* Resume after EAGAIN. Snapshots repair dropped values/status/results. */
@@ -309,15 +249,14 @@ int main(int argc,char **argv)
   else
 #endif
   if(valid_profile && !ready && (probe_only?!attempted:(uint32_t)(now-last_id)>=retry_ms)){
-   int kwp=0,again;unsigned tester;
-   int r=identify(&diag,&profile,automatic,&response,&kwp,&tester,&again);last_id=n57_now();attempted=1;
-   retry_ms=again?0u:2000u;
+   int kwp=0;
+   int r=identify(&diag,&profile,automatic,&response,&kwp);last_id=n57_now();attempted=1;
+   retry_ms=2000u;
    if(probe_only)n57_session_close(&diag);
    /* The answer decides the protocol; a matching installed profile is kept. */
    if(!r && automatic && (profile.version==3)!=kwp){engine_ident_profile(&profile,profile.target,kwp);known_size=0;}
    if(r && !probe_only){
-    if(again)snprintf(status,sizeof status,"Identificando ECU / %02X",tester);
-    else strcpy(status,r<0?"Servicio de diagnosis no disponible":"Sin respuesta de la ECU / poner contacto");
+    strcpy(status,r<0?"Servicio de diagnosis no disponible":"Sin respuesta de la ECU / poner contacto");
    }else
    if(!r){
     const EngineDef *engine=engine_lookup(&response,profile.target);
@@ -342,7 +281,7 @@ int main(int argc,char **argv)
      if(!engine)snprintf(identity,sizeof identity,"ECU / %.63s",profile.name);
      m.available=engine_signals(&profile,engine);
      m.live_only=!profile.verified || !profile.dtc.size;
-     diag.sync=kwp?1u:2u;group.defined=0;
+     group.defined=0;
      automatic=0;ready=1;strcpy(status,"ECU identificada / valores de solo lectura");
     }else {m.available=0;valid_profile=0;n57_session_close(&diag);strcpy(status,"ECU sin perfil de lectura compatible");}
    }else if(r==1)snprintf(status,sizeof status,"ECU rechazo la peticion (NRC=%02X)",response.nrc);

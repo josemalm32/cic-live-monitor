@@ -103,7 +103,7 @@ Values 34 and 35 are read only while logging and never appear on screen. Pressur
 
 ## Installation
 
-1. Install CFW (framework ABI 4) on the CIC HIGH.
+1. Install CFW 0.11.0 or later (framework ABI 6) on the CIC HIGH.
 2. Extract the plugin ZIP to the root of the CFW USB stick, keeping the `plugins/n57-monitor/` folder.
 3. Insert the stick with the CIC running and open **Settings > CFW > Install and manage apps**.
    Install **BMW CIC Live Monitor**.
@@ -127,9 +127,9 @@ oil and boost alerts, primary or secondary ECU on dual-controller engines, Drivi
 
 <p align="center"><img src="docs/images/moip-route.svg" width="90%" alt="Route from the monitor through the CIC diagnosis service to the engine ECU"></p>
 
-The monitor uses the CIC's own diagnosis service to talk to the engine ECU over the car's buses, the
-same route the CIC uses for its built-in vehicle checks. KWP engine ECUs are identified with `1A 80`
-through tester F7; UDS engine ECUs with `22 F150` through testers F7, FA and F4 in turn. It reads only the values on screen, so the
+The monitor talks to the engine ECU through CFW's shared diagnosis service, which uses the CIC's own
+diagnosis route over the car's buses and serves every app through one connection. KWP engine ECUs are
+identified with `1A 80`, UDS engine ECUs with `22 F150`. It reads only the values on screen, so the
 visible page refreshes as fast as the ECU answers. Rendering runs in its own process with LVGL and
 presents frames through the CFW graphics layer.
 
