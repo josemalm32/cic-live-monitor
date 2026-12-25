@@ -148,7 +148,7 @@ void n57_collect(void *unused)
       for(j=0;j<N57_PROFILE_READS;j++)if(fault[j].result[0])n57_log_error(&log,cfw_time_ms(),fault[j].result,fault[j].request);
      }
      else if(!log.open){m.log_error=1;strcpy(status,"Registro desactivado: error de escritura");}
-    }else strcpy(status,n57_log_export()?"No se pudieron exportar registros":"Registros exportados a USB / CFW_DATA");
+    }else {if(log.open)n57_log_flush(&log);strcpy(status,n57_log_export()?"No se pudieron exportar registros":"Registros exportados a USB / CFW_DATA");}
    }
    snprintf(packet,sizeof packet,"N57/1 A %lu",(unsigned long)id);n57_link_send(N57_TO_VIEW,packet);
   }

@@ -157,6 +157,11 @@ int n57_log_error(N57Log *l,uint32_t now,const char *result,const char *request)
  if(n<0 || (size_t)n>=sizeof row)return -1;
  return add(l,row,n)?fail(l):0;
 }
+int n57_log_flush(N57Log *l)
+{
+ if(!l->open || l->failed)return -1;
+ return flush(l)?fail(l):0;
+}
 void n57_log_close(N57Log *l)
 {
  if(l->open && flush(l))l->failed=1;

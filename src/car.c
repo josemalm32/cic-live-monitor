@@ -37,8 +37,10 @@ int n57_session_open_car(N57Session *s,unsigned target)
   say(reply.nrc==CFW_CAR_NO_SERVICE?"shared diagnosis service not available":"open failed",&reply);
   return -1;
  }
- if(strlen(shown)!=reply.size || memcmp(shown,reply.bytes,reply.size)){ /* how the route was found, once per change */
-  memcpy(shown,reply.bytes,reply.size);shown[reply.size]=0;say("connected",&reply);
+ {size_t len=reply.size<sizeof shown-1u?reply.size:sizeof shown-1u;
+  if(strlen(shown)!=len || memcmp(shown,reply.bytes,len)){ /* how the route was found, once per change */
+   memcpy(shown,reply.bytes,len);shown[len]=0;say("connected",&reply);
+  }
  }
  /* The service chooses the tester: only the ECU address matters here. */
  return n57_session_attach(s,&ops,s,target,target==0xf1u?1u:0xf1u);
