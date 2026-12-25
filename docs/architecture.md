@@ -11,6 +11,9 @@ car. It links no library and uses no QNX header. There is no link with Android A
 | `src/main.c` | app | entry menu, BMW pages, graphic view, engine session |
 | `src/bmw.c`, `src/ui.c` | app | rows of the BMW lists; LVGL pages |
 | `src/client.c` | app | applies the messages of the collector and sends commands |
+| `src/screens.c` | app | reads and checks the screens file; no files, no LVGL |
+| `src/screens_ui.h` | app | draws the pages of that file, part of `src/ui.c` |
+| `src/place.c` | both | position and speed: from CFW to a message, and from it to the log |
 | `src/link.c` | both | the two message queues |
 | `src/collector.c` | job | profile, ECU jobs, CSV log, DTC reading |
 | `src/transport.c`, `src/car.c` | job | read-only gate; requests to CFW's shared diagnosis service |
@@ -49,6 +52,8 @@ N57/1 T <status>
 N57/1 I <identification_hex>
 N57/1 PAGE <page> <needed_mask_hex64> <bank>
 N57/1 CAP <available_mask_hex64> <bank> <live_only> <identity>
+N57/1 POS <lat_2^32> <lon_2^32>
+N57/1 SPEED <km_h>
 N57/1 C <id> DTC
 N57/1 C <id> LOG <0|1>
 N57/1 C <id> EXPORT
@@ -61,6 +66,8 @@ N57/1 D <generation> <index> <count> <description>
   fields, embedded NUL and extra fields are rejected.
 - `P` carries RPM and torque from the same ECU answer. Both values are validated before the model
   changes, so estimated power is always computed from one acquisition.
+- `POS` and `SPEED` go to the collector only while the CSV log is on. The log writes them while they are under 5 s old.
+- A page of the user is announced as the Engine page, with the mask of its own signals.
 - Snapshots use a persistent cursor and repair values, metadata and results after a full queue.
 - Commands are retried until `A` (ACK) and de-duplicated by id, so side effects such as export are not
   repeated. The visible page is re-announced periodically.
@@ -104,6 +111,22 @@ The Driving page has four layouts (`N57_LAYOUTS`): gauges, digital, bars and min
 Driving page or the Settings row switch them; the choice is stored in `settings.ini` (version 3). `n57_drive_signals()` picks up to six
 signals the engine has, for the layouts and for the reads.
 
+## Screens of the user
+
+`N57Model.screens` points to the accepted file, or is NULL. Graphic pages are numbered from `N57_PAGES` and lists from
+`N57_USER_LIST`, so the standard pages keep their numbers and their code. The import parses the whole file before it replaces the
+copy in `CFW_DATA`. One value per second of every signal is kept while the graphic view is open, for the charts of these pages.
+
+## Web
+
+`web/` is a static site without a build step: the screen editor, the CSV analyzer and a home page.
+
+- `web/wasm/` is `ui.c`, `screens.c` and `core.c` with the pinned LVGL, built with Emscripten by `tools/build_web.py`.
+  `build.json` has the hash of the sources, and a test fails when they no longer match.
+- Another test draws the same pages here and in WebAssembly and compares every pixel.
+- The editor reads and writes the file in JavaScript, but only the C parser decides whether it is valid.
+- The analyzer reads the files in a Worker. Its content policy allows no connection except the map tiles.
+
 ## Failure behaviour
 
 | Event | Result |
@@ -115,6 +138,8 @@ signals the engine has, for the layouts and for the reads.
 | Shared diagnosis service missing | No value is read; the status says that the service is not available |
 | Link lost or three failed reads in a row | Session closed, ECU identified again before the next job; the last values stay until they expire |
 | Preparation step of a job fails | The read is not sent |
+| Screens file with an error | Nothing changes; Settings shows the line and the reason |
+| Position or speed missing or not understood | Its rows are left out of the log |
 | Profile unverified or identity mismatch | No engine value is read; DTC disabled |
 | App fails or stops answering | CFW ends its process and gives the screen back |
 

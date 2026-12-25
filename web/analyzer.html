@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- connect-src 'none': the page cannot send the logs anywhere. Only the map tiles come from outside. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>BMW CIC Live Monitor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/uplot/uPlot.min.css">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="analyzer/analyzer.css">
+<script type="module" src="analyzer/main.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <p class="product">BMW CIC Live Monitor</p>
+    <h1 data-i18n="title"></h1>
+  </div>
+  <nav class="row">
+    <a href="./" data-i18n="home"></a>
+    <a href="editor.html" data-i18n="editor"></a>
+    <button type="button" id="language"></button>
+  </nav>
+</header>
+
+<main>
+  <section id="opener">
+    <p data-i18n="intro"></p>
+    <p class="note" data-i18n="mapNote"></p>
+    <div class="row">
+      <label class="button primary"><span id="open-label"></span><input type="file" id="files" accept=".csv,text/csv" multiple></label>
+      <span class="note" id="drop-label" data-i18n="drop"></span>
+      <button type="button" id="strip" hidden data-i18n="strip"></button>
+      <button type="button" id="clear" hidden data-i18n="clear"></button>
+    </div>
+    <div id="messages" role="status"></div>
+  </section>
+
+  <div id="results" hidden>
+    <section class="row" id="trip-bar">
+      <label id="trip-pick"><span data-i18n="trip"></span> <select id="trip"></select></label>
+      <span id="trip-info" class="note"></span>
+      <strong id="demo" class="badge" data-i18n="simulated" hidden></strong>
+    </section>
+
+    <div id="workspace">
+      <section id="map-section" hidden>
+        <div class="head">
+          <h2 data-i18n="map"></h2>
+          <label><span data-i18n="colorBy"></span> <select id="map-signal"></select></label>
+        </div>
+        <div id="map"></div>
+        <div id="map-legend"></div>
+      </section>
+
+      <section id="charts-section">
+        <div class="head">
+          <h2 data-i18n="charts"></h2>
+          <div class="tools" id="zoom">
+            <button type="button" data-zoom="earlier" data-i18n-label="earlier">←</button>
+            <button type="button" data-zoom="out" data-i18n-label="zoomOut">−</button>
+            <button type="button" data-zoom="in" data-i18n-label="zoomIn">+</button>
+            <button type="button" data-zoom="later" data-i18n-label="later">→</button>
+            <button type="button" data-zoom="all" data-i18n="zoomAll"></button>
+          </div>
+        </div>
+        <details id="signal-box"><summary data-i18n="signals"></summary><div id="signal-list"></div></details>
+        <p class="note" data-i18n="zoomHint"></p>
+        <div id="charts"></div>
+      </section>
+    </div>
+
+    <section id="pulls-section"><h2 data-i18n="pulls"></h2><div id="pulls"></div></section>
+    <section id="report-section"><h2 data-i18n="report"></h2><p class="note" data-i18n="reportNote"></p><div id="report"></div></section>
+  </div>
+</main>
+</body>
+</html>

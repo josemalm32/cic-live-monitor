@@ -249,10 +249,12 @@ static void put_value(lv_obj_t *o,const lv_font_t *font,const char *b)
  }
  if(lv_obj_get_style_text_font(o,0)!=font)lv_obj_set_style_text_font(o,font,0);
 }
+#define PAGE_TOP 8              /* above it nothing, below it the tabs */
+#define PAGE_BOTTOM(height) ((height)-50)
 #include "screens_ui.h"
 static void build_page(N57Ui *u,const N57Model *m)
 {
- int w=u->width,h=u->height,top=8,bottom=h-50;unsigned i,tabs=0,tab=0,order[N57_TABS],count=n57_page_order(m,order);
+ int w=u->width,h=u->height,top=PAGE_TOP,bottom=PAGE_BOTTOM(h);unsigned i,tabs=0,tab=0,order[N57_TABS],count=n57_page_order(m,order);
  lv_obj_clean(u->screen);memset(u->values,0,sizeof u->values);memset(u->gauge,0,sizeof u->gauge);
  memset(u->needle,0,sizeof u->needle);
  memset(u->value_fonts,0,sizeof u->value_fonts);memset(u->bars,0,sizeof u->bars);
@@ -273,7 +275,7 @@ static void build_page(N57Ui *u,const N57Model *m)
   if(m->page==page){bar(p,0,36,w/(int)tabs-6,3,HOT);lv_obj_set_style_radius(lv_obj_get_child(p,-1),0,0);}
  }
 
- if(m->page>=N57_PAGES)user_build(u,m,top,bottom);
+ if(m->page>=N57_PAGES)user_build(u,m);
  else if(m->page==N57_DRIVE){
   unsigned ids[N57_DRIVE_SLOTS],count=n57_drive_signals(m,ids);
   if(count)drive_layout(u,m,ids,count,top,bottom);

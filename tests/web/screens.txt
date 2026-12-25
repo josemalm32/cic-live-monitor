@@ -1,0 +1,19 @@
+LIVESCREENS 1
+page "Track"
+gauge rpm 0 0 4 5 min=0 max=5000 z1=3500 z2=4500
+gauge boost 4 0 4 5
+number oil 8 0 2 2 color=ff5a5a
+number coolant 10 0 2 2
+bar power 8 2 4 2
+text "My car" 8 4 4 1
+shift rpm 0 5 12 1 max=5000
+page "Trace"
+chart rpm,boost,oil 0 0 8 6
+number torque 8 0 4 3
+bar rail 8 3 4 3 min=0 max=2000
+page "Small"
+gauge coolant 0 0 3 3
+number iat 6 0 2 1
+bar maf 8 0 2 1
+chart coolant 6 2 4 2
+stock engine

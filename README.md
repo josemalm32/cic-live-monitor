@@ -19,6 +19,8 @@ Runs as an isolated [CFW](https://github.com/josemalm32/cic-plugin-framework) ap
 - **Charts** of any three signals over five minutes.
 - **Fault codes** of the engine ECU with readable descriptions.
 - **Personal alerts** for coolant, oil and boost, session peaks, CSV logging with export to USB.
+- **Your own screens**: design pages and lists in the [screen editor](https://josemalm32.github.io/cic-live-monitor/editor.html)
+  and import them from the USB drive.
 - **Read-only by design**: the monitor never writes, codes or clears anything in the car.
 - English and Spanish, following the CIC language.
 
@@ -63,6 +65,19 @@ engines the **Petrol** page in the same place. The whole screen is used for data
 connection status live on the **Diagnostics** page, and a short status bar appears above the tabs only
 for alerts.
 
+## Your own screens
+
+The [screen editor](https://josemalm32.github.io/cic-live-monitor/editor.html) runs in the browser and previews the pages with
+the drawing code of the app. Without a file of your own, the app keeps its standard screens.
+
+![Page made with the editor](docs/images/own-screen.png)
+
+1. Design the pages of the graphic view, the BMW lists, or both. Choose your engine ECU to see which values it does not give.
+2. Press **Download for the USB drive** and extract the ZIP to the root of the stick.
+3. In the car, open **Settings > Import screens from USB**. **Back to the standard screens** undoes it.
+
+The file is plain text; [its format](docs/screens.md) is documented.
+
 ## Engine coverage
 
 | Family | ECUs | Values |
@@ -91,6 +106,16 @@ to USB** copies the sessions to `CFW_DATA/n57-monitor/` on the stick. Columns: `
 `signal` is the index below; an empty value with quality 0 means no valid reading at that moment.
 Rows with `error` in place of the signal say why the engine did not give a value: `NRC` and the code of its refusal,
 `no reply`, `bad reply` or `failed`, followed by the request.
+
+While the log is on, rows with `lat`, `lon` and `speed` in place of the signal give the position of the car in degrees and its
+speed in km/h, as the CIC reports them.
+
+> **The log contains where the car has been.** Before sharing one, for example in an issue, remove the position: the analyzer
+> has the button **Download CSV without position**.
+
+The [CSV analyzer](https://josemalm32.github.io/cic-live-monitor/analyzer.html) opens these files in the browser, without
+uploading them: charts, map, acceleration runs and a report of unusual values. The map loads its images from OpenStreetMap,
+which therefore sees the area of the route.
 
 | Index | Value | Index | Value |
 | --- | --- | --- | --- |
@@ -135,7 +160,8 @@ Needs [CFW](https://github.com/josemalm32/cic-plugin-framework) 0.12.0 or later 
 | Close a detail or exit | Back |
 
 **Settings**: power in kW or PS, CSV logging, export logs to USB, reset session peaks, personal coolant,
-oil and boost alerts, primary or secondary ECU on dual-controller engines, Driving layout.
+oil and boost alerts, primary or secondary ECU on dual-controller engines, Driving layout,
+import screens from USB and back to the standard screens.
 
 ## How it works
 
@@ -151,6 +177,7 @@ More detail:
 
 - [Architecture](docs/architecture.md): threads, messages, data model, rendering
 - [Diagnosis and profiles](docs/diagnosis.md): route, jobs, profile format, generating profiles
+- [The screens file](docs/screens.md): format of your own pages and lists
 - [Building and packaging](docs/building.md)
 - [Changelog](docs/CHANGELOG.md)
 

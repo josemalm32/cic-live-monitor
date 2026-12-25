@@ -113,10 +113,16 @@ static void user_shift(lv_obj_t *p,N57UserUi *s,int x,int y,int w,int h)
   lv_obj_set_style_radius(o,2,0);s->seg[k]=o;
  }
 }
-static void user_build(N57Ui *u,const N57Model *m,int top,int bottom)
+void n57_ui_grid(const N57Ui *u,int out[4])
+{
+ out[1]=PAGE_TOP;out[2]=(u->width-48)/(int)N57_GRID_COLS;out[3]=(PAGE_BOTTOM(u->height)-PAGE_TOP)/(int)N57_GRID_ROWS;
+ out[0]=(u->width-out[2]*(int)N57_GRID_COLS)/2;
+}
+static void user_build(N57Ui *u,const N57Model *m)
 {
  const N57UserPage *page=&m->screens->page[m->page-N57_PAGES];unsigned i;
- int cw=(u->width-48)/(int)N57_GRID_COLS,ch=(bottom-top)/(int)N57_GRID_ROWS,left=(u->width-cw*(int)N57_GRID_COLS)/2;
+ int g[4],left,top,cw,ch;
+ n57_ui_grid(u,g);left=g[0];top=g[1];cw=g[2];ch=g[3];
  u->user=page;
  for(i=0;i<page->count;i++){
   const N57Widget *w=page->widget+i;N57UserUi *s=u->widget+i;lv_obj_t *p;

@@ -37,6 +37,10 @@ checks). Neither proves behaviour in a vehicle.
 | Profile v1/v2/v3 parser, decoding vs EdiabasLib (26 signals, 224 comparisons) | pass | n/a |
 | Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a |
 | Menu, BMW pages, covered page, session kept and restarted, settings, graphic view | pass | n/a |
+| Screens file: parser with limits, errors and random input (ASan and UBSan), import, refusal and return to the standard screens | pass | n/a |
+| Pages of the screens file at 800 and 1280; standard pages identical, pixel by pixel, to 0.8.0 except Settings | pass | n/a |
+| Web editor preview against the same pages drawn by the PC test, pixel by pixel | pass | n/a |
+| Position and speed in the CSV log, from synthetic Parcels | pass | n/a |
 | Shared diagnosis service of CFW in front of a simulated car: identification, reads, reconnection | pass | n/a |
 | Refused, unanswered, missed and late replies: session kept, values never mixed, reason in the CSV | pass | n/a |
 | Several values per request: `2C F0`, `F303` and `2C 10`, smaller groups when refused | pass | n/a |

@@ -1,0 +1,5 @@
+a { color: var(--accent); }
+main { max-width: 900px; }
+header { max-width: 900px; }
+h2 { margin-bottom: 6px; }
+img { display: block; width: 100%; height: auto; border-radius: 6px; background: #000; }

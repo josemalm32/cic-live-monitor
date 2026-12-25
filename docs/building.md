@@ -26,10 +26,24 @@ python tools/build.py --host-test
 | UI and rendering (real LVGL, 1280x480 and 800x480) | `test_ui.c`, `test_host.py` |
 | Menu, BMW pages, graphic view and engine session | `test_main.c` |
 | Collector against a simulated car, through the shared service of CFW (Linux only) | `test_linux_runtime.py` |
+| Screens file, position and speed | `test_screens.*`, `test_place.c` |
+| Web: file format, analyzer, preview against the app (Node.js) | `test_web.py`, `tests/web/` |
 | Package and dependency gates | `test_build.py` |
 
 POSIX-only tests are skipped on Windows. The UI test writes every page and layout to `out/preview/`
 as PNG; the images in `docs/images` come from there.
+
+## Web
+
+`web/` needs no build, except the preview of the editor. After a change in `src/ui.c`, `src/screens.c`, `src/core.c` or their
+headers, or in the engine profiles, build it again (needs Docker):
+
+```powershell
+python tools/build_web.py
+```
+
+The first build downloads the pinned LVGL sources to `out/deps/`. To see the site, serve `web/` with any static server that gives
+`.js` and `.mjs` as `text/javascript`. `.github/workflows/pages.yml` publishes it from `main`.
 
 ## SH4 package
 

@@ -254,6 +254,7 @@ class RuntimeTests(unittest.TestCase):
                 if p[1]=='S':values.setdefault(int(p[2]),set()).add(round(float(p[3]),1))
                 if not sent and want<=set(values):         # the log starts after the refusals
                     sent=True;ui.sendto(b'N57/1 C 1 LOG 1',str(session/'ctl'));end=time.monotonic()+3
+                    ui.sendto(b'N57/1 POS 149130809 -357913941',str(session/'ctl'));ui.sendto(b'N57/1 SPEED 87',str(session/'ctl'))
         finally:
             process.terminate();process.wait(timeout=20);done.set();thread.join(4);server.close();ui.close()
             log.seek(0);text=log.read().decode(errors='replace');log.close()
@@ -264,6 +265,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(any(q.startswith('2c01f303') and len(q)>16 for q in requests),'grouped again through F303')
         csv=''.join(f.read_text() for f in sorted(data.rglob('session-*.csv')))
         self.assertRegex(csv,r'\n\d+,2,90(\.0+)?,C,1,1\n')
+        self.assertRegex(csv,r'\n(\d+),lat,12\.5000000,deg,2,1\n\1,lon,-30\.0000000,deg,2,1\n\1,speed,87,km/h,2,1\n')
         return requests,text,csv
 
     def test_refused_block_is_read_directly(self):

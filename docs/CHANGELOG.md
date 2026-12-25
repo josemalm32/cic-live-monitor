@@ -2,6 +2,13 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.9.0 - Your own screens
+
+- The pages of the graphic view and the BMW lists can be designed in a web editor and imported from the USB drive with
+  **Settings > Import screens from USB**. **Back to the standard screens** undoes it. Without a file nothing changes.
+- The CSV log also has the position and speed of the car (`lat`, `lon` and `speed` rows).
+- A CSV analyzer in the browser: charts, map, acceleration runs and a report. The files are not uploaded.
+
 ## 0.8.0 - Isolated app
 
 - The app runs in a process of its own and no part of it is loaded in the BMW interface. A failure of the app no longer restarts

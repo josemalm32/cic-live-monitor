@@ -34,4 +34,6 @@ int n57_ui_init(N57Ui *ui,int width,int height);
 void n57_ui_update(N57Ui *ui,const N57Model *model,uint32_t now);
 void n57_ui_fps(N57Ui *ui,unsigned tenths); /* measured overlay frame rate x10 */
 void n57_ui_finish(N57Ui *ui);
+/* Cells of the pages of the user: left, top, width and height of one, in pixels. */
+void n57_ui_grid(const N57Ui *ui,int out[4]);
 #endif

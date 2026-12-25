@@ -23,6 +23,15 @@
     "contract": "cfw-lvgl8-1:12c1f084590d0b208f48801f9ced98567598507473821fcda4e1e4666bbc5582",
     "provider": "LVGL of the CFW app host; headers of the CFW SDK",
     "headers_sha256": "5968ca419dedce3d03a42d1cf13b56190d39934c6dbfd2b43a38d8313783a74a",
-    "upstream": "74d0a816a440eea53e030c4f1af842a94f7ce3d3"
+    "upstream": "74d0a816a440eea53e030c4f1af842a94f7ce3d3",
+    "source": {
+      "url": "https://codeload.github.com/lvgl/lvgl/tar.gz/74d0a816a440eea53e030c4f1af842a94f7ce3d3",
+      "sha256": "9a28236db180e5634c32acaef10ffaf242f2b52c71ad63db82f238b8b76a1936",
+      "scope": "preview of the web editor only"
+    }
+  },
+  "emscripten": {
+    "image": "emscripten/emsdk:3.1.74",
+    "scope": "preview of the web editor only"
   }
 }
