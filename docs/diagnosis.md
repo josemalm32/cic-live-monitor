@@ -13,9 +13,8 @@ connection to the CIC's MOIP service (`127.0.0.1:10200`), registers as a diagnos
 of every app, leaves 10 ms between them and discards late replies. The JBE gateway forwards testers F7
 and FA to PT-CAN, where the DDE answers.
 
-The client is `src/shared.c`, attached to the generic `N57Session` through `N57TransportOps.query`. It uses CFW's
-[`cicfw/diagc.h`](https://github.com/josemalm32/cic-plugin-framework/blob/main/docs/develop/moip-api.md#shared-service),
-copied to `third_party/cfw-diag` and pinned in `dependencies.lock.json`.
+`src/car.c` attaches the service to the generic `N57Session` through `N57TransportOps.query`, with the car calls of the CFW app
+API (`cfw_car_ready`, `cfw_car_query`).
 
 A block of values (`2C F0`, `F303`) is cleared, defined and read in one call, with nothing in between. Later reads only send
 the read. If another app defined that block meanwhile, the service answers NRC 31 and the collector defines it again.

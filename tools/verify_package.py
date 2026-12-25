@@ -6,7 +6,7 @@ import struct
 import sys
 import zipfile
 
-BINARIES={'n57_monitor.so','n57-render','n57-restore','n57-collect'}
+BINARIES={'app.so'}
 REQUIRED=BINARIES | {'plugin.ini','dependencies.lock.json','LVGL-LICENCE.txt'}
 PREFIX='plugins/n57-monitor/'
 
@@ -24,8 +24,8 @@ def profile_files():
         raise ValueError('Incomplete profile catalog')
     return files
 
-def verify_renderer_link(data,soname):
-    """No production process may load either shared CFW UI library."""
+def needed_libraries(data):
+    """Shared libraries that the ELF file asks for."""
     shoff,=struct.unpack_from('<I',data,32)
     entsize,count,_=struct.unpack_from('<HHH',data,46)
     sections=[struct.unpack_from('<10I',data,shoff+i*entsize) for i in range(count)]
@@ -38,8 +38,6 @@ def verify_renderer_link(data,soname):
             if tag!=1:continue
             start=strings[4]+value
             needed.append(data[start:data.index(b'\0',start)].decode('ascii'))
-    if not needed or any(lib==soname or 'lvgl' in lib or 'libcicfw-ui' in lib for lib in needed):
-        raise ValueError('Production requires static LVGL and no shared CFW UI')
     return needed
 
 def check_profile(data):
@@ -67,7 +65,6 @@ def verify_package(path):
             raise ValueError('Package must contain only the independent app and receipt')
         if set(receipt['files'])!=required:raise ValueError('Receipt does not cover every file')
         if receipt.get('private_profile'):check_profile(z.read(PREFIX+'dde.profile'))
-        if receipt.get('lvgl_link')!='static':raise ValueError('Static LVGL required')
         if receipt['dependencies']!=json.loads((Path(__file__).resolve().parents[1]/'dependencies.lock.json').read_text()):
             raise ValueError('Package differs from project lock')
         for name,expected in receipt['files'].items():
@@ -78,17 +75,17 @@ def verify_package(path):
             data=z.read(PREFIX+name)
             if data[:6]!=b'\x7fELF\x01\x01' or struct.unpack_from('<H',data,18)[0]!=42:
                 raise ValueError('Not SH4 ELF32 little-endian: '+name)
-            if struct.unpack_from('<H',data,16)[0]!=(3 if name.endswith('.so') else 2):
+            if struct.unpack_from('<H',data,16)[0]!=3:
                 raise ValueError('Unexpected ELF type: '+name)
-            verify_renderer_link(data,receipt['dependencies']['lvgl']['soname'])
+            if needed_libraries(data):raise ValueError('An isolated app loads no library: '+name)
             for marker in (b'--gfx-reference',b'--moip-check',b'--ioc-check',b'--ioc-link',b'--identify',b'--demo',b'ECU_IDENTIFICATION_OK',b'/usr/bin/pidin',b'DEMO',b'gfx comparison:',b'/bin/sloginfo'):
                 if marker in data:raise ValueError('Lab mode in '+name+': '+repr(marker))
             if any(str(home).encode() in data for home in (Path.home(),Path.home().as_posix())):
                 raise ValueError('Local path in '+name)
         plugin=z.read(PREFIX+'plugin.ini').decode()
         metadata=plugin.splitlines()
-        expected = {'id':'n57-monitor', 'name':'BMW CIC Live Monitor', 'type':'native',
-                    'lib':'n57_monitor.so', 'menu':'VehicleInformation', 'autostart':'0',
+        expected = {'id':'n57-monitor', 'name':'BMW CIC Live Monitor', 'type':'app',
+                    'menu':'VehicleInformation', 'autostart':'0',
                     'version':receipt['version']}
         for key, value in expected.items():
             if [x for x in metadata if x.startswith(key+'=')] != [key+'='+value]:
@@ -96,7 +93,7 @@ def verify_package(path):
         if receipt.get('menu') != expected['menu']:
             raise ValueError('Receipt destination mismatch')
         framework_abi=receipt['dependencies']['cfw']['framework_abi']
-        if f'min_framework={framework_abi}' not in metadata or 'type=native' not in metadata:
+        if f'min_framework={framework_abi}' not in metadata:
             raise ValueError('Missing mandatory CFW dependency')
         if receipt['dependencies']!=json.loads(z.read(PREFIX+'dependencies.lock.json')):
             raise ValueError('Dependency lock mismatch')

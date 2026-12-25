@@ -1,7 +1,7 @@
 #ifndef N57_UI_H
 #define N57_UI_H
 #include "core.h"
-#include "lvgl.h"
+#include "lvgl/lvgl.h"
 typedef struct {
  lv_obj_t *screen,*status,*values[N57_SIGNALS],*gauge[2],*chart,*detail,*fps;
  lv_meter_indicator_t *needle[2];
@@ -17,10 +17,8 @@ typedef struct {
  int needle_value[2];
  char fps_text[16];
  float needle_shown[2];
- unsigned ease; /* 1: needles glide every frame; 0: jump to each sample (slow renderer) */ /* eased needle position, value units */
+ unsigned ease; /* 1: needles glide every frame; 0: jump to each sample (slow frames) */ /* eased needle position, value units */
 } N57Ui;
-/* Areas that changed in the frame being flushed (call from flush_cb, last flush). */
-unsigned n57_ui_dirty(lv_area_t *out,unsigned max);
 int n57_ui_init(N57Ui *ui,int width,int height);
 void n57_ui_update(N57Ui *ui,const N57Model *model,uint32_t now);
 void n57_ui_fps(N57Ui *ui,unsigned tenths); /* measured overlay frame rate x10 */

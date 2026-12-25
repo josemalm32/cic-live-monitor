@@ -1,8 +1,13 @@
-/* Diagnostic session over HSFZ, Tester Assistant, or attached raw UDS. */
+/* Diagnostic session over an attached transport (CFW). HSFZ and Tester Assistant over TCP are for the
+ * bench tools and tests only: the app has no sockets. */
 #include "n57/diag.h"
 #include <string.h>
-#include <errno.h>
 #include <stdio.h>
+#ifdef N57_PRODUCTION
+#include <cicfw/app.h>
+#define clock_ms cfw_time_ms
+#else
+#include <errno.h>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <windows.h>
@@ -31,6 +36,8 @@ static int retry_error(int e){return e==EAGAIN || e==EWOULDBLOCK || e==EINTR;}
 static int connecting(int e){return e==EINPROGRESS || e==EWOULDBLOCK;}
 static int nonblocking(N57Socket s){int f=fcntl(s,F_GETFL,0);return f<0?-1:fcntl(s,F_SETFL,f|O_NONBLOCK);}
 #endif
+#endif
+#ifndef N57_PRODUCTION
 static int wait_socket(N57Socket s,int writing,uint32_t deadline)
 {
  for(;;){
@@ -42,8 +49,10 @@ static int wait_socket(N57Socket s,int writing,uint32_t deadline)
   if(!retry_error(socket_error()))return -1;
  }
 }
+#endif
 void (*n57_diag_trace)(const char *what,const unsigned char *bytes,unsigned size);
 #define TRACE(w,b,n) do{if(n57_diag_trace)n57_diag_trace((w),(b),(n));}while(0)
+#ifndef N57_PRODUCTION
 static void trace_error(const char *event,int error)
 {
  char detail[64];snprintf(detail,sizeof detail,"%s error=%d",event,error);
@@ -69,6 +78,7 @@ static int transfer(N57Socket s,unsigned char *b,unsigned n,int writing,uint32_t
  }
  return 1;
 }
+#endif
 void n57_session_init(N57Session *s)
 {
  memset(s,0,sizeof *s);s->response_ms=2000;s->pending_ms=5000;s->total_ms=15000;
@@ -79,9 +89,11 @@ void n57_session_close(N57Session *s)
   const N57TransportOps *ops=s->ops;void *ctx=s->context;
   s->opened=0;s->ops=NULL;s->context=NULL;s->assistant=0;s->sync=s->stale=0;
   if(ops){ops->close(ctx);return;}
+#ifndef N57_PRODUCTION
   close_socket((N57Socket)s->socket);
 #ifdef _WIN32
- WSACleanup();
+  WSACleanup();
+#endif
 #endif
  }
 }
@@ -92,6 +104,7 @@ int n57_session_attach(N57Session *s,const N57TransportOps *ops,void *context,un
  n57_session_close(s);s->ops=ops;s->context=context;
  s->target=target;s->tester=tester;s->assistant=0;s->opened=1;return 0;
 }
+#ifndef N57_PRODUCTION
 static int local_tcp_open(N57Session *s,unsigned port)
 {
  N57Socket sock;struct sockaddr_in a;int err=0;
@@ -170,6 +183,7 @@ int n57_session_open_tas(N57Session *s,unsigned port,unsigned target,unsigned te
  if(n57_session_open(s,port,N57_TAS_ADDRESS,tester))return -1;
  s->target=target;s->assistant=N57_TAS_ADDRESS;return 0;
 }
+#endif
 /* Common raw UDS acceptance for HSFZ and attached transports.
  * 3 means another ECU/tester, 5 means response pending; other results public. */
 static int accept_uds(N57Session *s,unsigned source,unsigned target,const unsigned char *bytes,unsigned n,
@@ -184,6 +198,7 @@ static int accept_uds(N57Session *s,unsigned source,unsigned target,const unsign
  out->size=n;memcpy(out->bytes,bytes,n); /* kept on a mismatch too: the log shows it */
  return n<pn || memcmp(bytes,prefix,pn) || (req[0]==0x22 && n==pn)?-1:0;
 }
+#ifndef N57_PRODUCTION
 /* TAS UDS result: 71 01 0F 0B ECU length_BE16 payload. Outer pending/NRC
  * belongs to service31 at the assistant, not to the ECU's inner service. */
 static int accept_tas(N57Session *s,unsigned source,unsigned target,const unsigned char *b,unsigned n,
@@ -200,6 +215,7 @@ static int accept_tas(N57Session *s,unsigned source,unsigned target,const unsign
  if(size>N57_DIAG_BYTES || size!=n-7u)return -1;
  return accept_uds(s,b[4],s->tester,b+7,size,req,prefix,pn,out);
 }
+#endif
 static int sync_reply(const N57Session *s,const N57DiagFrame *f)
 {
  return s->sync && f->source==s->target && f->target==s->tester &&
@@ -271,21 +287,12 @@ static int query_whole(N57Session *s,const N57Step *steps,unsigned count,N57Resp
  if(rc)n57_session_close(s);
  return rc;
 }
-int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,
-                      const unsigned char *prefix,unsigned pn,N57Response *out)
+#ifndef N57_PRODUCTION
+static int tcp_query(N57Session *s,const unsigned char *req,unsigned size,
+                     const unsigned char *prefix,unsigned pn,N57Response *out)
 {
  unsigned char tx[N57_REQUEST_BYTES+15],head[6],body[N57_DIAG_BYTES+9];
  unsigned i,n,type,wire_size=size;int result=2;uint32_t deadline,total;N57Socket sock;
- memset(out,0,sizeof *out);
- if(!s->opened){TRACE("request blocked: session closed",0,0);return -1;}
- if(!n57_request_allowed(req,size,prefix,pn)){TRACE("request blocked by read-only guard",0,0);return -1;}
- if(s->ops && s->ops->query){
-  N57Step one;
-  if(pn>sizeof one.prefix)return -1;
-  memcpy(one.request,req,size);one.size=size;memcpy(one.prefix,prefix,pn);one.prefix_size=pn;
-  return query_whole(s,&one,1,out);
- }
- if(s->ops)return query_raw(s,req,size,prefix,pn,out);
  sock=(N57Socket)s->socket;total=clock_ms()+s->total_ms;deadline=clock_ms()+s->response_ms;
  memset(tx,0,8);tx[5]=1;
  tx[6]=(unsigned char)s->tester;tx[7]=(unsigned char)(s->assistant?s->assistant:s->target);
@@ -334,6 +341,27 @@ int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,
  result=-1;
 done:n57_session_close(s);return result;
 }
+#endif
+int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,
+                      const unsigned char *prefix,unsigned pn,N57Response *out)
+{
+ memset(out,0,sizeof *out);
+ if(!s->opened){TRACE("request blocked: session closed",0,0);return -1;}
+ if(!n57_request_allowed(req,size,prefix,pn)){TRACE("request blocked by read-only guard",0,0);return -1;}
+ if(s->ops && s->ops->query){
+  N57Step one;
+  if(pn>sizeof one.prefix)return -1;
+  memcpy(one.request,req,size);one.size=size;memcpy(one.prefix,prefix,pn);one.prefix_size=pn;
+  return query_whole(s,&one,1,out);
+ }
+ if(s->ops)return query_raw(s,req,size,prefix,pn,out);
+#ifdef N57_PRODUCTION
+ return -1;
+#else
+ return tcp_query(s,req,size,prefix,pn,out);
+#endif
+}
+#ifndef N57_PRODUCTION
 int n57_query(unsigned port,unsigned target,unsigned tester,const unsigned char *req,
               unsigned size,const unsigned char *prefix,unsigned pn,N57Response *out)
 {
@@ -343,6 +371,7 @@ int n57_query(unsigned port,unsigned target,unsigned tester,const unsigned char 
  if(!rc)rc=n57_session_query(&s,req,size,prefix,pn,out);
  n57_session_close(&s);return rc;
 }
+#endif
 /* Reply size used by a direct read (22 <did>) of 1..4 data bytes, 0 for any other job. */
 static unsigned direct_size(const N57Profile *p,unsigned job)
 {

@@ -1,5 +1,6 @@
 #include "n57/ui.h"
 #include "n57/diag.h"
+#include <cicfw/app.h>
 #include "cicfw/lvgl.h"
 #include <assert.h>
 #include <stdio.h>
@@ -8,11 +9,11 @@
 #include "../src/engine.h"
 static unsigned char *pixels;static unsigned width,height,presents;static unsigned long sent;
 static void flush(lv_disp_drv_t *d,const lv_area_t *a,lv_color_t *c){
- /* Direct mode, as in the renderer: LVGL drew into pixels already. */
+ /* Direct mode, as CFW does: LVGL drew into pixels already. */
  assert(a->x1>=0 && a->y1>=0 && a->x2<(int)width && a->y2<(int)height && (unsigned char *)c==pixels);
  if(!lv_disp_flush_is_last(d)){lv_disp_flush_ready(d);return;}
- {lv_area_t part[8];unsigned k,n=n57_ui_dirty(part,8);assert(n);
-  for(k=0;k<n;k++){assert(part[k].x1>=0 && part[k].y1>=0 && part[k].x2<(int)width && part[k].y2<(int)height);sent+=lv_area_get_size(&part[k]);}}
+ {lv_disp_t *display=_lv_refr_get_disp_refreshing();unsigned k;assert(display->inv_p);
+  for(k=0;k<display->inv_p;k++)if(!display->inv_area_joined[k])sent+=lv_area_get_size(&display->inv_areas[k]);}
  ++presents;lv_disp_flush_ready(d);
 }
 static void opaque(void){unsigned i;for(i=0;i<width*height;i++)assert(pixels[i*4+3]==0xff);}

@@ -67,7 +67,8 @@ typedef struct {
 int n57_query(unsigned port,unsigned target,unsigned tester,const unsigned char *req,
               unsigned size,const unsigned char *prefix,unsigned prefix_size,N57Response *out);
 int n57_profile_builtin(const char *text,N57Profile *p);
-int n57_profile_load(const char *path,N57Profile *p,char *error,size_t cap);
+/* Text of a .profile file: unlike the built-in ones it must carry the complete identification of its ECU. */
+int n57_profile_parse(const char *text,N57Profile *p,char *error,size_t cap);
 int n57_decode(const N57Read *r,const unsigned char *bytes,unsigned size,double *value);
 int n57_hex(const char *s,unsigned char *out,unsigned cap);
 /* Session is owned by one collector thread. Init once, close on every exit.
@@ -86,9 +87,8 @@ int n57_session_open_tas(N57Session *s,unsigned port,unsigned target,unsigned te
  * session intact; success closes the previous session and retains timeouts. */
 int n57_session_attach(N57Session *s,const N57TransportOps *ops,void *context,unsigned target,unsigned tester);
 void n57_session_close(N57Session *s);
-/* Shared diagnosis service of CFW: raw KWP/UDS frames, read-only guard still applies. A nonzero *cancel
- * ends the call in progress. */
-int n57_session_open_shared(N57Session *s,unsigned target,const volatile int *cancel);
+/* The car through CFW: raw KWP/UDS frames, read-only guard still applies. Only from the collector. */
+int n57_session_open_car(N57Session *s,unsigned target);
 /* Optional wire trace (car diagnosis): what = "tx", "rx", or a reason. */
 extern void (*n57_diag_trace)(const char *what,const unsigned char *bytes,unsigned size);
 int n57_session_query(N57Session *s,const unsigned char *req,unsigned size,

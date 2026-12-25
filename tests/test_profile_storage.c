@@ -1,11 +1,14 @@
 #include "n57/diag.h"
+#include "profile_file.h"
 #include "n57/storage.h"
+#include <cicfw/app.h>
+#include "fake_cfw.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 static void put(const char *s){FILE *f=fopen("out/host/test.profile","wb");assert(f);fputs(s,f);fclose(f);}
 int main(void){
- N57Profile p;char err[96];N57Read r;double value;N57Model m,n;N57Log log;
+ N57Profile p;char err[96];N57Read r;double value;N57Model m,n;static N57Log log;
  unsigned char bytes[]={0x62,0x12,0x34,0x2e,0xe0};unsigned i;
  assert(n57_profile_load("profiles/n57-d73-ident.profile",&p,err,sizeof err)==0);
  assert(p.verified && !p.count && !p.dtc.size);
@@ -31,18 +34,29 @@ int main(void){
  assert(n57_profile_load("out/host/test.profile",&p,err,sizeof err)<0);
  put("N57PROFILE 1\nname fixture\ntarget 12\ntarget 13\ntester f4\nverified 0\n");
  assert(n57_profile_load("out/host/test.profile",&p,err,sizeof err)<0);
+ strcpy(fake_folder[CFW_DATA],"out/host/data");strcpy(fake_folder[CFW_USB],"out/host/usb");
+ assert(n57_settings_load(&m)<0);
  n57_init(&m,1);m.units_cv=0;m.favorites[0]=N57_RAIL;
- assert(n57_settings_save("out/host/settings.ini",&m)==0);
- n57_init(&n,1);assert(n57_settings_load("out/host/settings.ini",&n)==0);
+ assert(n57_settings_save(&m)==0);
+ n57_init(&n,1);assert(n57_settings_load(&n)==0);
  assert(n.units_cv==0 && n.favorites[0]==N57_RAIL && n.demo==1);
- assert(n57_log_open(&log,"out/host/logs",512,2048)==0);
+ cfw_file_write(CFW_DATA,"settings.ini","N57SETTINGS 1\nunits_cv 1\nfavorites 1 2 3\n",41);assert(!n57_settings_load(&n) && n.units_cv);
+ cfw_file_write(CFW_DATA,"settings.ini","N57SETTINGS 1\nunits_cv 1\nfavorites 1 2 3\nx",42);assert(n57_settings_load(&n)<0);
+ cfw_file_write(CFW_DATA,"session-00000001.csv","kept",4);              /* a log the index does not know */
+ assert(n57_log_open(&log,512,2048)==0 && log.index==2 && cfw_file_size(CFW_DATA,"session-00000001.csv")==4);
  for(i=0;i<20;i++){n57_demo(&m,i*1000u);assert(n57_log_write(&log,&m,i*1000u)==0);}
+ assert(log.first>2 && cfw_file_size(CFW_DATA,"session-00000001.csv")<0);   /* the oldest goes first */
  assert(n57_log_error(&log,20000u,"NRC 31","2C01F30342010102")==0);
- {char row[80];FILE *f;sprintf(row,"out/host/logs/session-%08u.csv",log.index);n57_log_close(&log);assert(!log.failed);
-  assert(n57_log_error(&log,0,"NRC 31","22F303")<0);f=fopen(row,"rb");assert(f);
-  while(fgets(row,sizeof row,f)){}
-  fclose(f);assert(!strcmp(row,"20000,error,NRC 31,2C01F30342010102,0,0\n"));}
- assert(n57_log_export("out/host/logs","out/host/export")==0);
- assert(n57_log_open(&log,"out/host/no-parent/missing",512,2048)<0);
+ {char name[32],text[600];const char *last="\n20000,error,NRC 31,2C01F30342010102,0,0\n";long size;unsigned k,total=0;
+  sprintf(name,"session-%08u.csv",log.index);n57_log_close(&log);assert(!log.failed);
+  assert(n57_log_error(&log,0,"NRC 31","22F303")<0);
+  size=cfw_file_read(CFW_DATA,name,0,text,sizeof text-1);assert(size>0);text[size]=0;
+  assert(!strncmp(text,"time_ms,signal,",15) && !strcmp(text+size-strlen(last),last));
+  for(k=log.first;k<=log.index;k++){sprintf(name,"session-%08u.csv",k);size=cfw_file_size(CFW_DATA,name);assert(size>0 && size<=512);total+=(unsigned)size;}
+  assert(total<=2048);
+  assert(n57_log_export()==0 && cfw_file_size(CFW_USB,name)==size);
+  k=log.index;assert(n57_log_open(&log,512,2048)==0 && log.index==k+1);n57_log_close(&log);}
+ strcpy(fake_folder[CFW_USB],"out/host/missing");assert(n57_log_export()<0);
+ strcpy(fake_folder[CFW_DATA],"out/host/missing");assert(n57_log_open(&log,512,2048)<0 && log.failed);
  puts("profile/storage: bounds, signed scales, read-only gate, settings, rotation, export OK");return 0;
 }

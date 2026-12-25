@@ -8,5 +8,5 @@ int n57_command_begin(N57Pending *,unsigned op,unsigned arg);
 int n57_command_ack(N57Pending *,const char *wire);
 /* 1=new command, 2=duplicate/stale (ack only), -1=invalid. */
 int n57_command_accept(N57Control *,const char *wire,uint32_t *id,unsigned *op,unsigned *arg);
-int n57_dtc_allowed(int probe,int verified,int identified);
+int n57_dtc_allowed(int verified,int identified);
 #endif

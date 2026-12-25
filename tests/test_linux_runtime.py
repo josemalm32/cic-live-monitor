@@ -1,7 +1,7 @@
-"""POSIX end-to-end tests, also runnable in a local container without network."""
+"""The collector against a simulated car, through the real shared service of CFW. Runs on Linux, also in a container
+without network. CFW_SDK as in tools/build.py."""
 import os
 from pathlib import Path
-import signal
 import socket
 import struct
 import subprocess
@@ -20,16 +20,14 @@ class RuntimeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.temp=tempfile.TemporaryDirectory(prefix='n57-integration-')
         cls.out=Path(cls.temp.name)
-        subprocess.run(['gcc','-std=gnu99','-D_DEFAULT_SOURCE','-I'+str(ROOT/'include'),
-                        *[str(ROOT/'src'/s) for s in ('core.c','control.c','ipc.c','profile.c','transport.c','shared.c','storage.c','collector.c')],
-                        '-I'+str(LIB),str(LIB/'client.c'),str(LIB/'moip.c'),'-lm','-o',str(cls.out/'n57-collect')],check=True)
+        sdk=Path(os.environ.get('CFW_SDK','/cfw'))
+        subprocess.run(['gcc','-std=gnu99','-I'+str(ROOT/'include'),'-DLV_CONF_INCLUDE_SIMPLE','-isystem',str(sdk/'include'),
+                        *[str(ROOT/'src'/s) for s in ('core.c','control.c','link.c','profile.c','transport.c','car.c','storage.c','collector.c')],
+                        str(ROOT/'tests/collector_driver.c'),str(ROOT/'tests/fake_cfw.c'),
+                        '-I'+str(LIB),str(LIB/'client.c'),str(LIB/'moip.c'),'-lm','-lpthread','-o',str(cls.out/'n57-collect')],check=True)
         # The real shared service of CFW, in front of each simulated car.
         subprocess.run(['gcc','-std=gnu99','-I'+str(LIB),str(LIB/'diagd.c'),str(LIB/'moip.c'),'-lpthread',
                         '-o',str(cls.out/'cfwdiagd')],check=True)
-        sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
-        subprocess.run(['gcc','-std=gnu99','-D_POSIX_C_SOURCE=200809L','-I'+str(ROOT/'include'),
-                        '-I'+str(sdk/'include'),*[str(ROOT/'src'/s) for s in ('core.c','control.c','client.c','bmw.c','storage.c','ipc.c','module.c')],
-                        str(ROOT/'tests/supervisor_driver.c'),'-lm','-lpthread','-o',str(cls.out/'supervisor')],check=True)
 
     @classmethod
     def tearDownClass(cls):cls.temp.cleanup()
@@ -40,176 +38,23 @@ class RuntimeTests(unittest.TestCase):
         time.sleep(.3)
         return service
 
-    @classmethod
-    def build_renderer(cls):
-        sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
-        if not (sdk/'lvgl-sdk.json').is_file():sdk=sdk/'out/sdk'
-        fake=cls.out/'fake_gfx.c'
-        fake.write_text('''#include "cicfw/gfx.h"
-#include <stdio.h>
-#include <stdlib.h>
-static int open_(void **c,int *w,int *h){*c=(void*)1;*w=800;*h=480;return 0;}
-static int present_(void *c,const unsigned char *p,unsigned s){(void)c;(void)p;return s<3200?-1:0;}
-static int close_(void *c){FILE *f;const char *p=getenv("N57_TRACE_FILE");(void)c;
- if(p && (f=fopen(p,"ab"))){fputs("CLOSE\\n",f);fclose(f);}return 0;}
-static int restore_(void){return 0;}
-static const CicFwGfxV1 api={1,sizeof(CicFwGfxV1),open_,present_,close_,restore_};
-const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
-''')
-        subprocess.run(['gcc','-shared','-fPIC','-I'+str(sdk/'include'),str(fake),'-o',str(cls.out/'fake-gfx.so')],check=True)
-        subprocess.run(['gcc','-std=c99','-I'+str(sdk/'include'),str(ROOT/'src/restore.c'),
-                        '-ldl','-o',str(cls.out/'n57-restore')],check=True)
-        sources=[ROOT/'src'/s for s in ('core.c','control.c','client.c','ipc.c','storage.c','ui.c','renderer.c')]
-        subprocess.run(['gcc','-std=gnu99','-Os','-DLV_CONF_INCLUDE_SIMPLE',
-                        '-I'+str(ROOT/'include'),'-I'+str(sdk/'include/lvgl'),'-I'+str(sdk/'include'),
-                        *map(str,sources),str(sdk/'lib/linux/libcicfw-lvgl8.so.1'),
-                        '-Wl,-rpath,'+str(sdk/'lib/linux'),'-lm','-ldl','-o',str(cls.out/'n57-render')],check=True)
-
-    def test_renderer_rejects_mismatched_lvgl_before_opening_overlay(self):
-        self.build_renderer()
-        sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
-        if not (sdk/'lvgl-sdk.json').is_file():sdk=sdk/'out/sdk'
-        import json
-        manifest=json.loads((sdk/'lvgl-sdk.json').read_text())
-        contract=manifest['contract'].encode()
-        data=(sdk/'lib/linux/libcicfw-lvgl8.so.1').read_bytes()
-        self.assertIn(contract,data)
-        bad=self.out/'bad-lvgl';bad.mkdir()
-        (bad/'libcicfw-lvgl8.so.1').write_bytes(data.replace(contract,b'X'*len(contract)))
-        result=subprocess.run([str(self.out/'n57-render'),'--check-lvgl'],
-                 env=dict(os.environ,LD_LIBRARY_PATH=str(bad)),capture_output=True,text=True)
-        self.assertEqual(result.returncode,78,result.stderr)
-        self.assertIn('LVGL incompatible',result.stderr)
-
-    def test_restore_does_not_depend_on_lvgl(self):
-        self.build_renderer()
-        result=subprocess.run([str(self.out/'n57-restore'),str(self.out/'fake-gfx.so')],
-                             capture_output=True,text=True)
-        self.assertEqual(result.returncode,0,result.stderr)
-        imports=subprocess.check_output(['readelf','-d',str(self.out/'n57-restore')],text=True)
-        self.assertNotIn('libcicfw-lvgl',imports)
-
-    def test_renderer_closes_provider_when_supervisor_dies(self):
-        self.build_renderer()
-        session=self.out/'renderer';session.mkdir();trace=self.out/'renderer-close.txt'
-        script=('import subprocess,os,time; '
-                'p=subprocess.Popen(['+repr(str(self.out/'n57-render'))+','+repr(str(session))+','+
-                repr(str(self.out))+','+repr(str(self.out/'fake-gfx.so'))+',"--demo",str(os.getpid())]); '
-                'print(p.pid,flush=True);time.sleep(10)')
-        env=dict(os.environ,N57_TRACE_FILE=str(trace))
-        broker=subprocess.Popen([sys.executable,'-c',script],stdout=subprocess.PIPE,text=True,env=env)
-        pid=int(broker.stdout.readline());broker.stdout.close();time.sleep(.4)
-        state=Path(f'/proc/{pid}/stat');self.assertTrue(state.exists() and state.read_text().split()[2]!='Z','renderer did not start')
-        broker.kill();broker.wait()
-        try:
-            deadline=time.monotonic()+3
-            while time.monotonic()<deadline and not trace.exists():time.sleep(.05)
-            self.assertTrue(trace.exists(),'renderer did not release CFW graphics after parent death')
-            self.assertEqual(trace.read_text(),'CLOSE\n')
-        finally:
-            try:os.kill(pid,signal.SIGKILL)
-            except ProcessLookupError:pass
-
-    def test_renderer_stays_alive_before_identification(self):
-        self.build_renderer()
-        session=self.out/'waiting';session.mkdir()
-        with subprocess.Popen([str(self.out/'n57-render'),str(session),str(session),str(self.out/'fake-gfx.so'),
-                               '--real',str(os.getpid())],stderr=subprocess.PIPE) as proc:
-            time.sleep(1.5)
-            self.assertIsNone(proc.poll(),'renderer ended while no ECU was identified')
-            proc.terminate();log=proc.communicate(timeout=5)[1]
-        self.assertIn(b'shown=1 error=0',log)
-
-    def test_rpm_and_torque_of_one_reply_reach_the_screen(self):
-        """The collector sends them as one P packet; the renderer ignored it (N54: no RPM, no power)."""
-        self.build_renderer()
-        sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
-        if not (sdk/'lvgl-sdk.json').is_file():sdk=sdk/'out/sdk'
-        source=self.out/'count.c';drawn=self.out/'drawn.txt'
-        source.write_text('''#include "cicfw/gfx.h"
-#include <stdio.h>
-#include <stdlib.h>
-static int op(void **c,int *w,int *h){*c=(void*)1;*w=1280;*h=480;return 0;}
-static int pr(void *c,const unsigned char *p,unsigned s){FILE *f=fopen(getenv("N57_DRAWN"),"ab");(void)c;(void)p;(void)s;
- if(f){fputc('x',f);fclose(f);}return 0;}
-static int cl(void *c){(void)c;return 0;}
-static int re(void){return 0;}
-static const CicFwGfxV1 api={1,sizeof(CicFwGfxV1),op,pr,cl,re};
-const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
-''')
-        subprocess.run(['gcc','-shared','-fPIC','-I'+str(sdk/'include'),str(source),'-o',str(self.out/'count.so')],check=True)
-        session=self.out/'pair';session.mkdir()
-        with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as server:
-            server.bind(str(session/'super'))
-            with subprocess.Popen([str(self.out/'n57-render'),str(session),str(session),str(self.out/'count.so'),
-                                   '--real',str(os.getpid())],stderr=subprocess.DEVNULL,
-                                  env=dict(os.environ,N57_DRAWN=str(drawn))) as proc:
-                try:
-                    time.sleep(1)
-                    server.sendto(b'N57/1 CAP 21 0 1 DME / MSD80 N53/N54',str(session/'ui')) # RPM and torque
-                    time.sleep(1.5)
-                    before=drawn.stat().st_size;time.sleep(.5)
-                    self.assertEqual(before,drawn.stat().st_size,'the screen was not idle')
-                    server.sendto(b'N57/1 P 2500 300 %d 1'%int(time.monotonic()*1000),str(session/'ui'))
-                    time.sleep(1)
-                    self.assertGreater(drawn.stat().st_size,before,'RPM and torque were not drawn')
-                finally:proc.terminate()
-
-    def test_slow_display_keeps_the_heartbeat(self):
-        """E90: a full transfer takes about 1 s, the first one 1.6 s. The supervisor must not see a silence."""
-        self.build_renderer()
-        sdk=Path(os.environ.get('CFW_SDK_DIR','/cfw'))
-        if not (sdk/'lvgl-sdk.json').is_file():sdk=sdk/'out/sdk'
-        source=self.out/'slow.c'
-        source.write_text('''#include "cicfw/gfx.h"
-#include <unistd.h>
-static int first=1;
-static int op(void **c,int *w,int *h){*c=(void*)1;*w=1280;*h=480;return 0;}
-static int pr(void *c,const unsigned char *p,unsigned s){(void)c;(void)p;(void)s;usleep(first?1600000:1050000);first=0;return 0;}
-static int rr(void *c,const unsigned char *p,unsigned s,int x,int y,int w,int h){(void)c;(void)p;(void)s;(void)x;(void)y;
- usleep((unsigned)((double)w*h/614400*1050000));return 0;}
-static int cl(void *c){(void)c;return 0;}
-static int re(void){return 0;}
-static const CicFwGfxV1 api={1,sizeof(CicFwGfxV1),op,pr,cl,re,rr};
-const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
-''')
-        subprocess.run(['gcc','-shared','-fPIC','-I'+str(sdk/'include'),str(source),'-o',str(self.out/'slow.so')],check=True)
-        session=self.out/'slow';session.mkdir()
-        with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as server:
-            server.bind(str(session/'super'));server.settimeout(8)
-            proc=subprocess.Popen([str(self.out/'n57-render'),str(session),str(session),str(self.out/'slow.so'),
-                                   '--real',str(os.getpid())],stderr=subprocess.DEVNULL)
-            try:
-                start=last=time.monotonic();gap=0;ready=False;stage=0
-                while time.monotonic()-start<9:
-                    packet=server.recv(512)
-                    now=time.monotonic()
-                    if ready:gap=max(gap,now-last)
-                    ready=True;last=now
-                    if packet.startswith(b'N57/1 READY') and not stage:
-                        stage=1;server.sendto(b'N57/1 LANG es',str(session/'ui'))
-                    if stage==1 and now-start>3:
-                        stage=2;server.sendto(b'N57/1 CAP 7fff 0 1 DDE / D73N57B0 N57',str(session/'ui'))
-            finally:
-                proc.terminate();proc.wait()
-        self.assertEqual(stage,2)
-        self.assertLess(gap,2.0,'the renderer was silent for %.1f s'%gap)
-
     def test_backpressure_recovers_snapshots_and_commands_are_deduplicated(self):
         session=self.out/'pressure';session.mkdir();data=self.out/'pressure-data';data.mkdir()
         ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
-        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--demo',str(os.getpid())])
+        self.simulated_car(lambda q:'5a80'+'00'*8+'001057440000'+'00'*44 if q=='1a80' else
+                           '6c10'+''.join('6400' if q[i:i+4]=='07d1' else '2000' for i in range(4,len(q),4)) if q[:4]=='2c10' else '7f%s11'%q[:2])
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data)],stderr=subprocess.DEVNULL)
         try:
-            time.sleep(.5)  # Deliberately fill the receiver queue.
-            seen=set();kinds=set();deadline=time.monotonic()+2
-            while time.monotonic()<deadline and (len(seen)<26 or not {'T','I','LOGSTATE'}<=kinds):
+            time.sleep(3)  # Deliberately fill the receiver queue.
+            seen=set();kinds=set();deadline=time.monotonic()+6
+            while time.monotonic()<deadline and (seen!=set(range(32)) or not {'T','CAP','LOGSTATE','P'}<=kinds):
                 try:parts=ui.recv(192).decode().split()
                 except socket.timeout:continue
                 kinds.add(parts[1])
                 if parts[1] in ('S','X'):seen.add(int(parts[2]))
                 if parts[1]=='P':seen.update((0,5))
             self.assertEqual(seen,set(range(32)))
-            self.assertTrue({'T','CAP','LOGSTATE'}<=kinds)
+            self.assertLessEqual({'T','CAP','LOGSTATE'},kinds)
             self.assertIn('P',kinds,'paired acquisition was split by publication/backpressure')
             for command in (b'N57/1 C 1 LOG 1',b'N57/1 C 2 DTC'):
                 ack=command.split()[2];deadline=time.monotonic()+3
@@ -219,153 +64,8 @@ const CicFwGfxV1 *cicfw_gfx_query(void){return &api;}
                     except socket.timeout:continue
                     if message==b'N57/1 A '+ack:break
                 else:self.fail('command was not acknowledged after retry')
-            self.assertEqual(len(list((data/'logs').glob('session-*.csv'))),1)
+            self.assertEqual(len(list(data.glob('session-*.csv'))),1)
         finally:process.terminate();process.wait(timeout=4);ui.close()
-
-    def test_collector_exits_when_supervisor_dies(self):
-        session=self.out/'orphan';session.mkdir()
-        script=('import subprocess,os,time; '
-                'p=subprocess.Popen(['+repr(str(self.out/'n57-collect'))+','+repr(str(session))+','+
-                repr(str(self.out))+','+repr(str(self.out))+',"--demo",str(os.getpid())]); '
-                'print(p.pid,flush=True);time.sleep(10)')
-        broker=subprocess.Popen([sys.executable,'-c',script],stdout=subprocess.PIPE,text=True)
-        pid=int(broker.stdout.readline());broker.stdout.close();time.sleep(.2)
-        state=Path(f'/proc/{pid}/stat');self.assertTrue(state.exists() and state.read_text().split()[2]!='Z','collector did not start')
-        broker.kill();broker.wait()
-        try:
-            deadline=time.monotonic()+3
-            while time.monotonic()<deadline:
-                p=Path(f'/proc/{pid}/stat')
-                if not p.exists() or p.read_text().split()[2]=='Z':break
-                time.sleep(.05)
-            else:self.fail('collector remained alive after supervisor death')
-        finally:
-            try:os.kill(pid,signal.SIGKILL)
-            except ProcessLookupError:pass
-
-    def test_bmw_pages_use_the_collector_without_the_renderer(self):
-        binary=self.out/'bin-bmw';binary.mkdir();data=self.out/'data-bmw'
-        (binary/'n57-collect').write_text('#!'+sys.executable+'\n'+'''
-import socket,sys,time
-from pathlib import Path
-base=Path(sys.argv[1]);log=Path(__file__).parent/'runs.txt'
-with log.open('a') as f:f.write('START\\n')
-s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);s.bind(str(base/'ctl'));s.settimeout(.03)
-while True:
-    for p in (b'CAP fffff 0 0 DDE / test',b'T ECU identificada / valores de solo lectura',b'P 1500 200 %d 1'%int(time.monotonic()*1000)):
-        try:s.sendto(b'N57/1 '+p,str(base/'ui'))
-        except OSError:pass
-    try:
-        with log.open('a') as f:f.write(s.recv(192).decode()+'\\n')
-    except socket.timeout:pass
-''')
-        (binary/'n57-collect').chmod(0o755)
-        for name in ('n57-render','n57-restore'):
-            (binary/name).write_text('#!/bin/sh\necho GRAPHIC >> "$(dirname "$0")/runs.txt"\n');(binary/name).chmod(0o755)
-        subprocess.run([str(self.out/'supervisor'),str(binary),str(data),'bmw'],check=True,timeout=12)
-        lines=(binary/'runs.txt').read_text().splitlines()
-        self.assertEqual(lines.count('START'),1,lines);self.assertNotIn('GRAPHIC',lines)
-        self.assertTrue(any(x.startswith('N57/1 PAGE 0 ') for x in lines),lines)
-        self.assertTrue(any(x.startswith('N57/1 PAGE 1 ') for x in lines),lines)
-        self.assertEqual([p for p in data.iterdir() if p.name.startswith('run-')],[])
-
-    def test_supervisor_failure_focus_and_startup_queue(self):
-        for scenario in ('failure','focus','queue'):
-            binary=self.out/('bin-'+scenario);binary.mkdir();data=self.out/('data-'+scenario)
-            script='#!'+sys.executable+'\n'+'''
-import os,socket,sys,time
-from pathlib import Path
-if len(sys.argv)>1 and sys.argv[1]=='--restore':sys.exit(0)
-base=Path(sys.argv[1]);log=Path(__file__).parent/'runs.txt'
-with log.open('a') as f:f.write('START\\n')
-if Path(__file__).parent.name=='bin-failure':sys.exit(1)
-assert sys.argv[4]=='--real'
-s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);s.bind(str(base/'ui'));s.settimeout(.03)
-s.sendto(b'N57/1 READY',str(base/'super'))
-while True:
-    s.sendto(b'N57/1 ALIVE',str(base/'super'))
-    try:
-        packet=s.recv(192)
-        with log.open('a') as f:f.write(packet.decode()+'\\n')
-    except socket.timeout:pass
-'''
-            (binary/'n57-render').write_text(script);(binary/'n57-render').chmod(0o755)
-            (binary/'n57-collect').write_text('#!'+sys.executable+'\nimport time\ntime.sleep(10)\n')
-            (binary/'n57-collect').chmod(0o755)
-            subprocess.run([str(self.out/'supervisor'),str(binary),str(data),scenario],check=True,timeout=8)
-            lines=(binary/'runs.txt').read_text().splitlines()
-            self.assertEqual(lines.count('START'),2 if scenario=='focus' else 1,lines)
-            if scenario!='failure':self.assertIn('N57/1 LANG en',lines)
-            if scenario=='queue':self.assertIn('N57/1 K 8 1 1',lines)
-
-    def test_supervisor_starts_when_shmem_rejects_session_directories(self):
-        # CIC /tmp points at /dev/shmem. Reproduce the failed mkdir boundary
-        # seen before IPC/spawn in the 0.2.4 car logs, rather than testing LVGL.
-        shim=self.out/'deny_shmem.c'
-        shim.write_text('''#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <sys/stat.h>
-#include <errno.h>
-#include <string.h>
-int mkdir(const char *p, mode_t mode) {
-    int (*next)(const char *, mode_t) = dlsym(RTLD_NEXT, "mkdir");
-    if (!strncmp(p,"/tmp/n57-",9) && p[9]>='0' && p[9]<='9') {
-        errno=ENOSYS; return -1;
-    }
-    return next(p,mode);
-}
-''')
-        library=self.out/'deny_shmem.so'
-        subprocess.run(['gcc','-shared','-fPIC',str(shim),'-ldl','-o',str(library)],check=True)
-        binary=self.out/'bin-shmem';binary.mkdir();data=self.out/'data-shmem'
-        (binary/'n57-render').write_text('#!'+sys.executable+'\n'+'''
-import socket,sys,time
-from pathlib import Path
-base=Path(sys.argv[1])
-(Path(__file__).parent/'session.txt').write_text(str(base))
-s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);s.bind(str(base/'ui'))
-while True:
-    s.sendto(b'N57/1 ALIVE',str(base/'super'));time.sleep(.03)
-''')
-        (binary/'n57-render').chmod(0o755)
-        (binary/'n57-collect').write_text('#!'+sys.executable+'\nimport time\ntime.sleep(10)\n')
-        (binary/'n57-collect').chmod(0o755)
-        result=subprocess.run([str(self.out/'supervisor'),str(binary),str(data),'shmem'],
-                              env=dict(os.environ,LD_PRELOAD=str(library)),
-                              capture_output=True,text=True,timeout=8)
-        self.assertEqual(result.returncode,0,result.stderr)
-        session=Path((binary/'session.txt').read_text())
-        self.assertEqual(session.parent,data)
-        self.assertFalse(session.exists(),'private IPC directory not removed on shutdown')
-
-    def test_moip_session(self):
-        session=self.out/'moip';session.mkdir()
-        with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as ui, socket.socket() as server, socket.socket() as hsfz:
-            ui.bind(str(session/'ui'));ui.settimeout(2)
-            for listener,port in [(server,10200),(hsfz,6801)]:
-                listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-                listener.bind(('127.0.0.1',port));listener.listen(2);listener.settimeout(2)
-            args=[str(self.out/'n57-collect'),str(session),str(session),str(session),'--moip-check',str(os.getpid())]
-            with subprocess.Popen(args,stderr=subprocess.PIPE) as process:
-                try:
-                    conn,_=server.accept()
-                    with conn:
-                        conn.settimeout(2)
-                        conn.sendall(b'fixture')
-                        self.assertEqual(conn.recv(1),b'')
-                    ui.sendto(b'N57/1 C 1 DTC',str(session/'ctl'))
-                    packets=[ui.recv(256) for _ in range(64)]
-                    self.assertIn(b'N57/1 I TCP local conectado y cerrado',packets)
-                    self.assertIn(b'N57/1 T Datos recibidos / protocolo sin confirmar',packets)
-                    for listener in (server,hsfz):
-                        listener.settimeout(.2)
-                        with self.assertRaises(socket.timeout):listener.accept()
-                finally:
-                    process.terminate()
-                    log=process.communicate(timeout=3)[1]
-                self.assertEqual(log.count(b'[moip] tcp_connected=1'),1)
-                self.assertIn(b'app_tx=0',log)
-                self.assertNotIn(b'fixture',log)
 
     def simulated_car(self,answer):
         """MOIP server that offers 06/FA. answer(request) -> reply as hex, None for silence, or 'close'."""
@@ -398,24 +98,6 @@ while True:
         self.addCleanup(lambda:(done.set(),thread.join(2),server.close()))
         return requests
 
-    def test_identification_mode_never_reads_dtc(self):
-        session=self.out/'identify';session.mkdir()
-        data=self.out/'data';data.mkdir(exist_ok=True)
-        (data/'n57-d73-ident.profile').write_text((ROOT/'profiles/n57-d73-ident.profile').read_text())
-        ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(3)
-        requests=self.simulated_car(lambda q:'62f150010203' if q=='22f150' else '7f%s12'%q[:2])
-        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--identify',str(os.getpid())],stdout=subprocess.DEVNULL)
-        try:
-            deadline=time.monotonic()+10
-            while '22f150' not in requests and time.monotonic()<deadline:
-                try:ui.recv(192)
-                except socket.timeout:pass
-            self.assertIn('22f150',requests,'identification query was not sent')
-            for _ in range(3):ui.sendto(b'N57/1 C 1 DTC',str(session/'ctl'));time.sleep(.1)
-            self.assertEqual(set(requests),{'1a80','22f150'})   # 1a80: the service looks for the route
-        finally:
-            process.terminate();process.wait(timeout=4);ui.close()
-
     def test_real_jobs_reidentify_and_prepare_after_disconnect(self):
         from test_jobs import PROFILE
         session=self.out/'real-jobs';session.mkdir();data=self.out/'real-data';data.mkdir()
@@ -429,7 +111,7 @@ while True:
             return {'22f150':'62f150010203','2c03f303':'6c03f303','2c01f3031234010212350102':'6c01f303',
                     '22f303':'62f303177004b0','19020c':'5902ff1234560c'}.get(q,'7f%s12'%q[:2])
         requests=self.simulated_car(answer)
-        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],stdout=subprocess.DEVNULL)
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data)],stdout=subprocess.DEVNULL)
         try:
             deadline=time.monotonic()+20;seen=False
             while time.monotonic()<deadline:
@@ -494,7 +176,7 @@ while True:
             except Exception as e:errors.append(e)
         thread=threading.Thread(target=serve,daemon=True);thread.start()
         log=open(self.out/'refused.log','w+b')
-        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data)],
                                  stdout=subprocess.DEVNULL,stderr=log)
         try:
             deadline=time.monotonic()+20
@@ -562,7 +244,7 @@ while True:
             except Exception as e:errors.append(e)
         thread=threading.Thread(target=serve,daemon=True);thread.start()
         log=open(self.out/(name+'.log'),'w+b')
-        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data)],
                                  stdout=subprocess.DEVNULL,stderr=log)
         want={2,3,4,26,27,29};values={};sent=False;end=time.monotonic()+45
         try:
@@ -647,7 +329,7 @@ while True:
             except Exception as e:errors.append(e)
         thread=threading.Thread(target=serve,daemon=True);thread.start()
         log=open(self.out/'missed.log','w+b')
-        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data)],
                                  stdout=subprocess.DEVNULL,stderr=log)
         values={};blanked=[]
         try:
@@ -708,7 +390,7 @@ while True:
             except Exception as e:errors.append(e)
         thread=threading.Thread(target=serve,daemon=True);thread.start()
         log=open(self.out/'ids.log','w+b')
-        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data),'--real',str(os.getpid())],
+        process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data)],
                                  stdout=subprocess.DEVNULL,stderr=log)
         values={}
         try:

@@ -2,19 +2,10 @@
 #include <string.h>
 static const struct {const char *es,*en;} translations[]={
 #ifdef N57_BMW_LIST_TEXT /* menu entry and BMW lists */
-    {"Actualizar CFW: faltan graficos, teclas o foco","Update CFW: missing graphics, keys or focus"},
     {"Averias de este motor: usa BMW Diagnostics","Faults of this engine: use BMW Diagnostics"},
-    {"No se pudo crear el directorio de datos","Could not create data directory"},
-    {"Servicio sin respuesta; volver a abrir","Service not responding. Reopen the app"},
-    {"No se pudieron iniciar los procesos","Could not start processes"},
     {"Este motor no da estos valores","This engine does not provide these values"},
-    {"Render detenido; volver a abrir","Renderer stopped. Reopen the app"},
     {"No se pudo iniciar el servicio","Could not start service"},
-    {"Requiere capacidades de CFW 4","Requires CFW 4 capabilities"},
     {"Segunda centralita de motor","Second engine ECU"},
-    {"Servicio detenido","Service stopped"},
-    {"Directorio IPC","IPC directory"},
-    {"Vista cerrada","View closed"},
     {"Vista grafica","Graphic view"},
     {"Registro CSV","CSV log"},
     {"Leyendo...","Reading..."},
@@ -24,7 +15,6 @@ static const struct {const char *es,*en;} translations[]={
     {"Averias","Fault codes"},
     {"Volver","Back"},
     {"AVISO","WARNING"},
-    {"Listo","Ready"},
 #endif
     {"Ausente guardado","Stored, inactive |"},
     {"Presente guardado","Active, stored |"},
@@ -48,7 +38,7 @@ static const struct {const char *es,*en;} translations[]={
     {"Etapa de salida del cilindro 2 defectuosa","Cylinder 2 output stage faulty"},
     {"Registro desactivado: error de escritura","Logging disabled: write error"},
     {"ECU sin perfil de lectura compatible","No compatible ECU read profile"},
-    {"Registros exportados a USB / N57_EXPORT","Logs exported to USB / N57_EXPORT"},
+    {"Registros exportados a USB / CFW_DATA","Logs exported to USB / CFW_DATA"},
     {"Erfasster Wert der Lufttemperatur an de","Air temperature"},
     {"HSFZ ACK recibido / sin respuesta ECU","HSFZ ACK received / no ECU response"},
     {"Girar: condiciones   Pulsar: volver","Turn: scroll   Press: back"},

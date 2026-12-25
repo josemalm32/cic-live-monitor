@@ -1,5 +1,6 @@
 /* Replay offline oracle samples through the production loader and decoder. */
 #include "n57/diag.h"
+#include "profile_file.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>

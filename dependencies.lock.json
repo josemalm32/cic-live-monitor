@@ -1,9 +1,7 @@
 {
   "cfw": {
-    "revision": "7c932862877b7bbbdfe6188dd0a03a5c97c5db7a",
-    "framework_abi": 6,
-    "module_abi": 1,
-    "gfx_abi": 1,
+    "revision": "86d55c2fa03b35d49d600dfe8455794a15b0340e",
+    "framework_abi": 7,
     "diagnosis_client": {
       "client.c": "29d5654c13397533a2509aff19ed13ab1552e584ddce856c03893c3ce8f8198d",
       "moip.c": "1293d7e60fedaaf91c5b019af8f70d33bef0c51995a750f55aa8f6665e49c857",
@@ -11,7 +9,8 @@
       "diag/net.h": "c213a731fad84a0b91e1bfcef407fc9bfae562744fec20618711f932cf408991",
       "cicfw/diag.h": "7b0c950e3c574734fcab40eeb36051e117341256551103b3326717a866e3de02",
       "cicfw/diagc.h": "d1bacc0ac5b1b666ae494d8852eafaa39838308774ff214d056e366ee12f6143"
-    }
+    },
+    "app_abi": 1
   },
   "ediabaslib_reference": {
     "revision": "568ce0e1ef0393293ed9202db46f20e083b45b48",
@@ -22,9 +21,8 @@
     "version": "8.3.11",
     "soname": "libcicfw-lvgl8.so.1",
     "contract": "cfw-lvgl8-1:12c1f084590d0b208f48801f9ced98567598507473821fcda4e1e4666bbc5582",
-    "provider": "Static LVGL in n57-render; CFW SDK headers",
-    "headers_sha256": "722e93a843773282ac7b96e104cb4de5a2a30cf61553f6ca778b5ccda8cb0767",
-    "upstream": "74d0a816a440eea53e030c4f1af842a94f7ce3d3",
-    "source_sha256": "65d19e56f74cb34eb6e9e2e37ff2783d1951300ca9cdbcb111eb91b4023c6ca9"
+    "provider": "LVGL of the CFW app host; headers of the CFW SDK",
+    "headers_sha256": "5968ca419dedce3d03a42d1cf13b56190d39934c6dbfd2b43a38d8313783a74a",
+    "upstream": "74d0a816a440eea53e030c4f1af842a94f7ce3d3"
   }
 }

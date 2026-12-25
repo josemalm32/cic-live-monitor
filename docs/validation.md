@@ -27,35 +27,24 @@ The offline replay exercises 931 signal mappings with 7,382 inputs, including
 out-of-range values. The exported catalog contains the selector and read definitions.
 Vehicle identities, PRGs and fault tables remain local.
 
-Three levels of evidence, never mixed: **host** (PC tests and renders), **build** (SH4 ELF and package
-checks) and **car** (E90). Emulated QNX is listed separately when it was used. Only the car level proves
-behaviour in the vehicle.
+Two levels of evidence, never mixed: **host** (PC tests, renders and a simulated car) and **build** (SH4 ELF and package
+checks). Neither proves behaviour in a vehicle.
 
-| Area | Host | Build | Car |
-|---|---|---|---|
-| Model, TTL, derived values (boost, power) | pass | n/a | pending |
-| IPC protocol, commands, snapshots | pass | n/a | pending |
-| Profile v1/v2/v3 parser, decoding vs EdiabasLib (26 signals, 224 comparisons) | pass | n/a | pending |
-| Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a | pending |
-| Shared diagnosis service of CFW 0.11.0 in front of a simulated car (Linux): identification, reads, faults, reconnection | pass | pass | pending |
-| Refresh against 0.5.10 on the same simulated diesel: pages equal within 2 %; CSV log 8 % fewer values at 100 ms per reply, 19 % at 40 ms | measured | n/a | pending |
-| Refused direct reads: F303 fallback, one job disabled, session kept (simulated F10) | pass | n/a | pending |
-| Refused or unanswered F303 blocks: direct read, value in the CSV, reason in the CSV (simulated N55 MEVD172Y) | pass | n/a | pending |
-| Missed, late and failed replies: session kept, values never mixed, reconnection without blanking (simulated E92 N55) | pass | n/a | pending |
-| Several values per request: `2C F0`, `F303` and `2C 10`, smaller groups when refused (simulated N55, F10, E90) | pass | n/a | pending |
-| DDE identification `1A 80` over MOIP 06/F7 | n/a | n/a | **answered, 2026-12-20** |
-| KWP `2C F0` reads: short and echoed answers | pass | n/a | pending (failed on an E92 N55 with 0.5.5) |
-| Live values `2C 10` | n/a | n/a | pending |
-| Six LVGL pages at 1280x480 and 800x480 | pass | n/a | pending |
-| Static LVGL renderer, no shared LVGL dependency | n/a | pass | pending (shared LVGL showed a white screen) |
-| Supervisor, orphan handling, fast focus changes (Linux) | pass | n/a | pending |
-| Package: closed file list, receipt, hashes, SH4 ELFs | n/a | pass | n/a |
-| Spanish / English from RHMI model 238 | pass (simulated packets) | n/a | pending (format and live change) |
-| Cold start with late capabilities (`init` with caps=0) | pass | n/a | fixed after car run 2026-12-20, re-test pending |
-| Overlay recovery after renderer death | pass | n/a | pending |
-| PDC and MENU focus hand-over | n/a | n/a | pending |
-| 30 minute stability (FPS, CPU, RSS, cadence) | n/a | n/a | pending |
-| QNX emulated run | n/a | n/a | not done (IDEmu console port unreachable) |
+| Area | Host | Build |
+|---|---|---|
+| Model, TTL, derived values (boost, power) | pass | n/a |
+| Messages, commands, snapshots | pass | n/a |
+| Profile v1/v2/v3 parser, decoding vs EdiabasLib (26 signals, 224 comparisons) | pass | n/a |
+| Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a |
+| Menu, BMW pages, covered page, session kept and restarted, settings, graphic view | pass | n/a |
+| Shared diagnosis service of CFW in front of a simulated car: identification, reads, reconnection | pass | n/a |
+| Refused, unanswered, missed and late replies: session kept, values never mixed, reason in the CSV | pass | n/a |
+| Several values per request: `2C F0`, `F303` and `2C 10`, smaller groups when refused | pass | n/a |
+| LVGL pages at 1280x480 and 800x480 | pass | n/a |
+| Only functions and services that CFW gives to isolated apps | n/a | pass |
+| Package: closed file list, receipt, hashes, SH4 ELF | n/a | pass |
+
+DDE identification `1A 80` over MOIP 06/F7 was answered in an E90 on 2026-12-20.
 
 ## Targets, not guarantees
 
@@ -64,8 +53,7 @@ emulator guarantees them. The first car check is done parked; driving checks nee
 
 ## Car checklist
 
-1. Cold start from the menu: the page opens and the overlay appears (white background was the 0.3.2 and
-   earlier failure).
+1. Cold start from the menu: the page opens and the overlay appears .
 2. Identification: status shows the DDE identity, not "DDE sin identificar".
 3. Live values on every page against INPA or ISTA, at idle and under load.
 4. Fault list, detail and close; no write service ever appears in the trace.
@@ -76,6 +64,5 @@ emulator guarantees them. The first car check is done parked; driving checks nee
 
 ## Known open points
 
-- Late arrival of `mmi.language` and its exact format.
 - Concurrency with BMW's own use of MOIP testers F7 and FA.
 - Scales of the signals read from `MESSWERTETAB` (injection, soot, ash, pedal, corrections) are derived from the PRG table and untested against a reference tool.

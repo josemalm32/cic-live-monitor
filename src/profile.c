@@ -49,20 +49,15 @@ int n57_request_allowed(const unsigned char *r,unsigned n,const unsigned char *p
  for(i=4;i<n;i+=4)if(r[i+2]!=1 || !r[i+3] || r[i+3]>4)return 0;
  return 1;
 }
-static int profile_parse(FILE *f,const char *text,N57Profile *p,char *error,size_t cap)
+static int parse(const char *text,int external,N57Profile *p,char *error,size_t cap)
 {
  char line[512];unsigned fields=0,seen=0;int bad=0;
  memset(p,0,sizeof *p);if(cap)error[0]=0;
- while(f ? fgets(line,sizeof line,f)!=NULL : text && *text){
+ while(text && *text){
   size_t len;unsigned v;char tail;
-  if(!f){
-   len=strcspn(text,"\n");
-   if(len>=sizeof line){bad=1;break;}
-   memcpy(line,text,len);line[len]=0;text+=len+(text[len]=='\n');
-  }else{
-   len=strlen(line);
-   if(len && line[len-1]!='\n' && !feof(f)){bad=1;break;}
-  }
+  len=strcspn(text,"\n");
+  if(len>=sizeof line){bad=1;break;}
+  memcpy(line,text,len);line[len]=0;text+=len+(text[len]=='\n');
   line[strcspn(line,"\r\n")]=0;
   if(!*line || line[0]=='#')continue;
   if(!strcmp(line,"N57PROFILE 1") || !strcmp(line,"N57PROFILE 2") || !strcmp(line,"N57PROFILE 3")){
@@ -142,7 +137,6 @@ static int profile_parse(FILE *f,const char *text,N57Profile *p,char *error,size
    seen|=N57_BIT(r->signal);++p->count;
   }else {bad=1;break;}
  }
- if(f && ferror(f))bad=1;
  if(p->version>=2){
   unsigned i,k;
   if((fields&384u)!=384u)bad=1;
@@ -166,7 +160,7 @@ static int profile_parse(FILE *f,const char *text,N57Profile *p,char *error,size
  if(bad || (fields&31u)!=31u || !p->target || p->target>255 || !p->tester ||
     p->tester>255 || p->target==p->tester || p->verified>1 ||
     (p->verified && (!(fields&32u) ||
-     (p->count ? (f && !(fields&64u)) :
+     (p->count ? (external && !(fields&64u)) :
       (p->version!=1 || p->dtc.size || strcmp(p->evidence,"identification-only")))))){
   memset(p,0,sizeof *p);if(cap)snprintf(error,cap,"Perfil invalido o sin evidencia/identidad");return -1;
  }
@@ -174,13 +168,11 @@ static int profile_parse(FILE *f,const char *text,N57Profile *p,char *error,size
 }
 int n57_profile_builtin(const char *text,N57Profile *p)
 {
- return profile_parse(NULL,text,p,NULL,0);
+ return parse(text,0,p,NULL,0);
 }
-int n57_profile_load(const char *path,N57Profile *p,char *error,size_t cap)
+int n57_profile_parse(const char *text,N57Profile *p,char *error,size_t cap)
 {
- FILE *f=fopen(path,"rb");int rc;
- if(!f){memset(p,0,sizeof *p);if(cap)snprintf(error,cap,"Perfil no disponible");return -1;}
- rc=profile_parse(f,NULL,p,error,cap);fclose(f);return rc;
+ return parse(text,1,p,error,cap);
 }
 int n57_decode(const N57Read *r,const unsigned char *bytes,unsigned size,double *value)
 {

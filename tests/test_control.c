@@ -5,8 +5,7 @@
 int main(void){
  N57Pending p;N57Control c;uint32_t id;unsigned op,arg;
  memset(&p,0,sizeof p);memset(&c,0,sizeof c);
- assert(!n57_dtc_allowed(1,0,1));assert(!n57_dtc_allowed(1,1,1));
- assert(!n57_dtc_allowed(0,1,0));assert(n57_dtc_allowed(0,1,1));
+ assert(!n57_dtc_allowed(0,1));assert(!n57_dtc_allowed(1,0));assert(n57_dtc_allowed(1,1));
  assert(n57_command_begin(&p,N57_OP_EXPORT,0)==0);
  assert(n57_command_accept(&c,p.packet,&id,&op,&arg)==1 && op==N57_OP_EXPORT);
  assert(n57_command_accept(&c,p.packet,&id,&op,&arg)==2);

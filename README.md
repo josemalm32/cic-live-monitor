@@ -4,7 +4,7 @@
 pressure, DPF state, ignition and lambda, read straight from the engine ECU and shown full screen,
 driven with the iDrive controller. No cable, no laptop, no adapter.
 
-Runs as a [CFW](https://github.com/josemalm32/cic-plugin-framework) app on BMW E and F series cars with CIC HIGH.
+Runs as an isolated [CFW](https://github.com/josemalm32/cic-plugin-framework) app on BMW E and F series cars with CIC HIGH.
 
 ![Driving page, gauges layout](docs/images/drive-gauges.png)
 
@@ -87,7 +87,7 @@ stroke with sign, as INPA and ISTA show them.
 ## CSV log
 
 With CSV logging on, every value the profile provides is written to a session file, and **Export logs
-to USB** copies the sessions to `N57_EXPORT/` on the stick. Columns: `time_ms,signal,value,unit,source,quality`.
+to USB** copies the sessions to `CFW_DATA/n57-monitor/` on the stick. Columns: `time_ms,signal,value,unit,source,quality`.
 `signal` is the index below; an empty value with quality 0 means no valid reading at that moment.
 Rows with `error` in place of the signal say why the engine did not give a value: `NRC` and the code of its refusal,
 `no reply`, `bad reply` or `failed`, followed by the request.
@@ -115,7 +115,7 @@ Values 34 and 35 are read only while logging and never appear on screen. Pressur
 
 ## Installation
 
-Needs [CFW](https://github.com/josemalm32/cic-plugin-framework) 0.11.0 or later and `REMOTE_HMI` active.
+Needs [CFW](https://github.com/josemalm32/cic-plugin-framework) 0.12.0 or later and `REMOTE_HMI` active.
 
 1. Download the release ZIP that has CFW and Live Monitor, and extract it to the root of a FAT32 USB stick.
 2. Insert the stick with the CIC running. It installs or updates both, and restarts the CIC if something changed.
@@ -144,12 +144,12 @@ oil and boost alerts, primary or secondary ECU on dual-controller engines, Drivi
 The monitor talks to the engine ECU through CFW's shared diagnosis service, which uses the CIC's own
 diagnosis route over the car's buses and serves every app through one connection. KWP engine ECUs are
 identified with `1A 80`, UDS engine ECUs with `22 F150`. It reads only the values on screen, so the
-visible page refreshes as fast as the ECU answers. Rendering runs in its own process with LVGL and
-presents frames through the CFW graphics layer.
+visible page refreshes as fast as the ECU answers. The app runs in a process of its
+own, apart from the BMW interface, and draws with the LVGL of CFW.
 
 More detail:
 
-- [Architecture](docs/architecture.md): processes, IPC, data model, rendering
+- [Architecture](docs/architecture.md): threads, messages, data model, rendering
 - [Diagnosis and profiles](docs/diagnosis.md): route, jobs, profile format, generating profiles
 - [Building and packaging](docs/building.md)
 - [Changelog](docs/CHANGELOG.md)

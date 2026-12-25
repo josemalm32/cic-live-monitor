@@ -1,7 +1,7 @@
 #include "n57/control.h"
 #include <stdio.h>
 #include <string.h>
-int n57_dtc_allowed(int probe,int verified,int identified){return !probe && verified && identified;}
+int n57_dtc_allowed(int verified,int identified){return verified && identified;}
 int n57_command_begin(N57Pending *p,unsigned op,unsigned arg)
 {
  if(p->id || op<N57_OP_DTC || op>N57_OP_EXPORT || (op==N57_OP_LOG && arg>1))return -1;

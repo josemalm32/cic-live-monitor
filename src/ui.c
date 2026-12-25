@@ -388,22 +388,6 @@ static unsigned long build_key(const N57Model *m)
 static void set_text(lv_obj_t *o,const char *s){char text[192];s=display_text(s,spanish,text,sizeof text);if(strcmp(lv_label_get_text(o),s))lv_label_set_text(o,s);}
 static void set_color(lv_obj_t *o,unsigned rgb)
 {lv_color_t c=lv_color_hex(rgb);if(lv_obj_get_style_text_color(o,0).full!=c.full)lv_obj_set_style_text_color(o,c,0);}
-unsigned n57_ui_dirty(lv_area_t *out,unsigned max)
-{
- lv_disp_t *d=_lv_refr_get_disp_refreshing();lv_area_t all;unsigned i,n=0;unsigned long sum=0;
- if(!d || !max)return 0;
- for(i=0;i<d->inv_p;i++){
-  const lv_area_t *a=&d->inv_areas[i];
-  if(d->inv_area_joined[i])continue;
-  if(!sum)all=*a;else _lv_area_join(&all,&all,a);
-  sum+=lv_area_get_size(a);
-  if(n<max)out[n]=*a;
-  n++;
- }
- /* One transfer when separate ones would save little. */
- if(n>max || (n>1 && lv_area_get_size(&all)<=sum+sum/4)){out[0]=all;n=1;}
- return n;
-}
 int n57_ui_init(N57Ui *u,int w,int h)
 {
  memset(u,0,sizeof *u);if(w<640 || h<400 || w>2048 || h>1024)return -1;

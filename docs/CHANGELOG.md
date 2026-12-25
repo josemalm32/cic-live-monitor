@@ -2,6 +2,16 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.8.0 - Isolated app
+
+- The app runs in a process of its own and no part of it is loaded in the BMW interface. A failure of the app no longer restarts
+  the CIC. The renderer, the collector and the overlay recovery are now one `app.so` that CFW starts and watches.
+- It is built with a free SH4 GCC and the CFW SDK, without the QNX SDK. LVGL is the one of CFW.
+- The BMW pages and the graphic view share the values: changing from one to the other does not identify the engine again.
+- **Export logs to USB** writes to `CFW_DATA/n57-monitor/` on the stick. Logs of earlier versions stay in
+  `data/n57-monitor/logs/` of CFW and the app does not see them: export them before updating.
+- Needs CFW 0.12.0.
+
 ## 0.7.2 - Intake pressure on the F-series N52
 
 - N52 of the F series (MSV90): the intake pressure is read from the manifold sensor (`4202`). Before, the app asked for the

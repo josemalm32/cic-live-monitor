@@ -1,16 +1,19 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+SDK = Path(os.environ.get('CFW_SDK', ROOT.parent / 'cic-plugin-framework/out/sdk')).resolve()
+CFW = ['-isystem', str(SDK / 'include'), '-DLV_CONF_INCLUDE_SIMPLE']
 
 class CoreTests(unittest.TestCase):
     def test_engines(self):
         exe=ROOT/'out/host/test_engines.exe'
         exe.parent.mkdir(parents=True,exist_ok=True)
         subprocess.run(['gcc','-std=c99','-Wall','-Wextra','-Werror','-Iinclude',
-                        'tests/test_engines.c','src/core.c','src/profile.c','-o',str(exe)],
+                        *CFW,'tests/test_engines.c','tests/fake_cfw.c','src/core.c','src/profile.c','-o',str(exe)],
                        cwd=ROOT,check=True)
         subprocess.run([str(exe)],cwd=ROOT,check=True)
 
@@ -27,13 +30,12 @@ class CoreTests(unittest.TestCase):
                         'tests/test_control.c','src/control.c','-o',str(exe)],cwd=ROOT,check=True)
         subprocess.run([str(exe)],cwd=ROOT,check=True)
 
-    def test_module(self):
-        sdk=Path(os.environ.get('CFW_SDK_DIR',ROOT.parent/'cic-plugin-framework'))
-        exe=ROOT/'out/host/test_module.exe'
+    def test_main(self):
+        exe=ROOT/'out/host/test_main.exe'
         exe.parent.mkdir(parents=True,exist_ok=True)
-        subprocess.run(['gcc','-std=c99','-Wall','-Wextra','-Werror','-DN57_MODULE_TEST',
-                        '-Iinclude','-I'+str(sdk/'include'),'tests/test_module.c','src/module.c',
-                        'src/bmw.c','src/client.c','src/control.c','src/core.c','-lm','-lpthread','-o',str(exe)],cwd=ROOT,check=True)
+        subprocess.run(['gcc','-std=gnu99','-Wall','-Wextra','-Werror','-Iinclude',*CFW,'tests/test_main.c','src/main.c',
+                        'src/link.c','src/storage.c','src/bmw.c','src/client.c','src/control.c','src/core.c',
+                        '-lm','-o',str(exe)],cwd=ROOT,check=True)
         subprocess.run([str(exe)],cwd=ROOT,check=True)
 
     def test_bmw(self):
@@ -46,16 +48,14 @@ class CoreTests(unittest.TestCase):
     def test_profile_storage(self):
         out = ROOT / 'out/host'
         out.mkdir(parents=True, exist_ok=True)
-        (out/'export').mkdir(exist_ok=True)
+        for name in ('data', 'usb'):
+            shutil.rmtree(out/name, ignore_errors=True)
+            (out/name).mkdir()
         exe = out / ('test_profile_storage.exe' if os.name == 'nt' else 'test_profile_storage')
-        subprocess.run(['gcc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-Iinclude',
-                        'tests/test_profile_storage.c', 'src/core.c', 'src/profile.c',
+        subprocess.run(['gcc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-Iinclude', *CFW,
+                        'tests/test_profile_storage.c', 'tests/fake_cfw.c', 'src/core.c', 'src/profile.c',
                         'src/storage.c', '-lm', '-o', str(exe)],cwd=ROOT,check=True)
         subprocess.run([str(exe)],cwd=ROOT,check=True)
-        logs=list((out/'logs').glob('session-*.csv'))
-        self.assertLessEqual(sum(p.stat().st_size for p in logs),2048)
-        self.assertTrue(all(p.stat().st_size<=512 for p in logs))
-        self.assertGreater(len(list((out/'export').glob('N57_EXPORT/export-*/session-*.csv'))),0)
 
     def test_freeze_navigation_and_request_guard(self):
         exe=ROOT/'out/host/test_freeze.exe'

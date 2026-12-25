@@ -57,21 +57,31 @@ static int engine_matches(const N57Profile *p,const N57Response *r)
  return p->verified && p->match_size && p->match_size==r->size && !memcmp(p->match,r->bytes,r->size);
 }
 
-static int engine_select(N57Profile *p,const N57Response *r,const EngineDef *e,
-                         const char *data,const char *app)
+/* where: CFW_DATA or CFW_ASSET. */
+static int load_profile(int where,const char *name,N57Profile *p,char *error,size_t cap)
+{
+ static char text[32768];
+ long n=cfw_file_read(where,name,0,text,sizeof text);
+ if(n<=0 || (size_t)n>=sizeof text){
+  memset(p,0,sizeof *p);snprintf(error,cap,"Perfil no disponible");return -1;
+ }
+ text[n]=0;
+ return n57_profile_parse(text,p,error,cap);
+}
+
+static int engine_select(N57Profile *p,const N57Response *r,const EngineDef *e)
 {
  static N57Profile candidate;
- char path[512],error[96];unsigned i;
+ char name[64],error[96];int i;
  if(engine_matches(p,r))return 1;
  if(!e || engine_lookup(r,p->target)!=e || (p->version==3)!=e->kwp)return 0;
- for(i=0;i<2;i++){
-  snprintf(path,sizeof path,"%s/%s.profile",i?app:data,e->name);
-  if(!n57_profile_load(path,&candidate,error,sizeof error) &&
+ snprintf(name,sizeof name,"%s.profile",e->name);
+ for(i=0;i<2;i++)
+  if(!load_profile(i?CFW_ASSET:CFW_DATA,name,&candidate,error,sizeof error) &&
      candidate.target==p->target && candidate.tester==p->tester &&
      (candidate.version==3)==(p->version==3) && engine_matches(&candidate,r)){
    *p=candidate;return 1;
   }
- }
  if(n57_profile_builtin(e->definition,&candidate) || !candidate.count ||
     candidate.target!=p->target || candidate.tester!=p->tester ||
     (candidate.version==3)!=e->kwp || strcmp(candidate.name,e->name))return 0;

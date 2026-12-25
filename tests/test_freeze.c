@@ -1,4 +1,5 @@
 #include "n57/diag.h"
+#include "profile_file.h"
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
