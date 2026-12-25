@@ -1,6 +1,7 @@
 /* Reads the engine: a CFW job that runs while a view needs it. */
 #include "n57/diag.h"
 #include "n57/link.h"
+#include "n57/place.h"
 #include "n57/storage.h"
 #include "n57/control.h"
 #include <cicfw/app.h>
