@@ -30,10 +30,9 @@ int cfw_file_write(int w,const char *n,const void *b,uint32_t s)
  assert(!strcmp(n,"settings.ini"));memcpy(settings,b,s);settings[s]=0;++saves;return 0;}
 int cfw_file_append(int w,const char *n,const void *b,uint32_t s){(void)w;(void)n;(void)b;(void)s;return -1;}
 int cfw_file_remove(int w,const char *n){assert(w==CFW_DATA && screens_file(w,n));file[0][0]=0;return 0;}
-static char row[32][64],title[64];static unsigned rows,sent,marked,own_back,screens,sets,checked;static int full=-1;
+static char row[32][64],title[64];static unsigned rows,sent,marked,screens,sets,checked;static int full=-1;
 static uint32_t features;
 uint32_t cfw_hmi_features(void){return features;}
-void cfw_hmi_own_back(int on){own_back=(unsigned)on;}
 int cfw_hmi_rows(const char *const *r,unsigned n){unsigned i;++sent;rows=n;marked=0;for(i=0;i<n;i++)strcpy(row[i],r[i]);return 0;}
 int cfw_hmi_form(const CicFwHmiRowV1 *r,unsigned n){unsigned i;++sent;rows=n;marked=1;for(i=0;i<n;i++)strcpy(row[i],r[i].text);return 0;}
 int cfw_hmi_screen(const CicFwHmiScreenV1 *s){++screens;strcpy(title,s->title);return 0;}
@@ -62,24 +61,24 @@ int main(void)
  a=cfw_app_query();assert(!a->start());
  assert(rows==1 && !strcmp(row[0],"Graphic view"));
  features=CICFW_HOST_CAP_HMI_SCREEN;a->language(4);
- assert(rows==6 && !strcmp(row[0],"Vista gr\xc3\xa1""fica"));
- a->language(2);assert(!strcmp(row[1],"Driving") && !strcmp(row[3],"DPF / Petrol") && !strcmp(row[5],"Settings"));
- a->select(6);a->select(-1);assert(!screens && !jobs); /* nothing is asked before a view opens */
+ assert(rows==5 && !strcmp(row[0],"Vista gr\xc3\xa1""fica"));
+ a->language(2);assert(!strcmp(row[1],"Driving") && !strcmp(row[3],"DPF / Petrol") && !strcmp(row[4],"Settings"));
+ a->select(5);a->select(-1);assert(!screens && !jobs); /* nothing is asked before a view opens */
  /* A page starts the engine session and follows its values. */
  a->select(1);assert(screens==1 && !strcmp(title,"Driving") && jobs==1 && n57_collect_wanted());
  assert(!strcmp(row[0],"Identifying ECU"));
  run(40);assert(!strncmp(asked,"N57/1 PAGE 0 ",13));
- n57_link_send(N57_TO_VIEW,"N57/1 CAP fffff 0 0 DDE / test");
+ n57_link_send(N57_TO_VIEW,"N57/1 CAP fffff 0 DDE / test");
  n57_link_send(N57_TO_VIEW,"N57/1 T ECU identificada / valores de solo lectura");
  {char p[80];snprintf(p,sizeof p,"N57/1 P 1500 200 %lu 1",(unsigned long)now);n57_link_send(N57_TO_VIEW,p);}
- run(600);assert(!strcmp(row[0],"RPM: 1500 rpm") && !own_back);
+ run(600);assert(!strcmp(row[0],"RPM: 1500 rpm"));
  n=sent;run(600);assert(sent==n); /* rows go out only when they change */
  /* Covered (camera): nothing is read. Uncovered: the same page and session. */
- a->hmi(CFW_HMI_HIDDEN);run(320);assert(!strcmp(asked,"N57/1 PAGE 5 0 0"));
+ a->hmi(CFW_HMI_HIDDEN);run(320);assert(!strcmp(asked,"N57/1 PAGE 4 0 0"));
  a->hmi(CFW_HMI_SHOWN);run(320);assert(!strncmp(asked,"N57/1 PAGE 0 ",13) && strcmp(asked+13,"0 0") && jobs==1);
  /* Back to the list, another page within 20 s: still the same session. */
- a->hmi(CFW_HMI_LIST);assert(!strcmp(row[0],"Graphic view") && rows==6);
- run(10000);a->select(5);assert(!strcmp(title,"Settings") && marked && jobs==1 && sets==2);
+ a->hmi(CFW_HMI_LIST);assert(!strcmp(row[0],"Graphic view") && rows==5);
+ run(10000);a->select(4);assert(!strcmp(title,"Settings") && marked && jobs==1 && sets==2);
  n=saves;a->select(1);assert(saves==n+1 && strstr(settings,"units_cv 0"));
  a->hmi(CICFW_HMI_CHECK);assert(sets==3 && checked);run(40);assert(strstr(asked,"LOG 1") || strstr(asked,"PAGE"));
  a->hmi(CFW_HMI_LIST);run(20100);assert(!n57_collect_wanted());
@@ -95,8 +94,8 @@ int main(void)
  end_job();assert(jobs==2);
  a->select(0);a->visible(1);assert(jobs==3);a->visible(0);a->hmi(CFW_HMI_LIST);
  /* Screens of the user. */
- n57_link_send(N57_TO_VIEW,"N57/1 CAP fffff 0 0 DDE / test");n57_link_send(N57_TO_VIEW,"N57/1 LOGSTATE 1 0");run(40);
- a->select(5);assert(!strcmp(title,"Settings"));
+ n57_link_send(N57_TO_VIEW,"N57/1 CAP fffff 0 DDE / test");n57_link_send(N57_TO_VIEW,"N57/1 LOGSTATE 1 0");run(40);
+ a->select(4);assert(!strcmp(title,"Settings"));
  {
   static const char *none="   no CFW_DATA/n57-monitor/screens.txt",*in="Import screens from USB",*out="Back to the standard screens";
   assert(at(in)>=0 && at(out)<0);a->select(at(in));assert(at(none)==at(in)+1);
@@ -106,12 +105,12 @@ int main(void)
   n=saves;a->select(at(in));assert(at("   screens imported")>=0 && !strcmp(file[0],file[1]) && at(out)>=0 && saves==n+1);
   assert(strstr(settings,"limits 0.00 120.00"));
   strcpy(file[1],"broken");a->select(at(in));assert(at("   line 1, not a screens file")>=0 && !strncmp(file[0],"LIVESCREENS",11) && at(out)>=0);
-  a->hmi(CFW_HMI_LIST);assert(rows==4 && !strcmp(row[1],"Mine") && !strcmp(row[2],"Fault codes") && !strcmp(row[3],"Settings"));
+  a->hmi(CFW_HMI_LIST);assert(rows==3 && !strcmp(row[1],"Mine") && !strcmp(row[2],"Settings"));
   a->select(1);assert(!strcmp(title,"Mine") && !strcmp(row[0],"Oil: --") && !strcmp(row[1],"Lambda bank 1: --"));
   run(320);assert(!strcmp(asked,"N57/1 PAGE 1 4 0"));a->hmi(CFW_HMI_LIST);
   a->select(0);a->visible(1);run(320);
   assert(seen.page==N57_PAGES && !strcmp(asked,"N57/1 PAGE 1 7 0")); /* rpm, coolant and the oil alert */
-  press(12);run(40);assert(seen.page==N57_ENGINE);press(12);run(40);assert(seen.page==N57_DIAG_PAGE);
+  press(12);run(40);assert(seen.page==N57_ENGINE);press(12);run(40);assert(seen.page==N57_SETTINGS);
   press(11);press(11);run(40);assert(seen.page==N57_PAGES);press(11);run(40);assert(seen.page==N57_SETTINGS);
   a->visible(0);a->hmi(CFW_HMI_LIST);
   /* Position and speed go to the collector while the log runs. */
@@ -123,9 +122,9 @@ int main(void)
    a->data(231,fast,sizeof fast);assert(n57_link_recv(N57_TO_COLLECTOR,p) && !strcmp(p,"N57/1 SPEED 87"));
    a->data(238,fast,sizeof fast);assert(!n57_link_recv(N57_TO_COLLECTOR,p));}
   /* The next start of the app takes the copy of the CIC, and the usual screens come back on request. */
-  a->stop();end_job();assert(!a->start() && rows==4);
-  a->select(3);assert(at("Identifying ECU")>=0);a->select(at(out));assert(!file[0][0] && at("   standard screens")>=0 && at(out)<0);
-  a->hmi(CFW_HMI_LIST);assert(rows==6 && !strcmp(row[1],"Driving"));
+  a->stop();end_job();assert(!a->start() && rows==3);
+  a->select(2);assert(at("Identifying ECU")>=0);a->select(at(out));assert(!file[0][0] && at("   standard screens")>=0 && at(out)<0);
+  a->hmi(CFW_HMI_LIST);assert(rows==5 && !strcmp(row[1],"Driving"));
  }
  a->stop();assert(!n57_collect_wanted());
  (void)work;

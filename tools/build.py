@@ -63,18 +63,18 @@ def load_cfw(sdk):
     cfw=importlib.util.module_from_spec(spec);spec.loader.exec_module(cfw)
     return cfw
 
-def app_flags(cfw,cc,sdk,private=False):
+def app_flags(cfw,cc,sdk):
     """Compiler arguments: the C library and the services are only the ones CFW gives to apps."""
-    return [*cfw.APP_CFLAGS,'-DN57_PRODUCTION',*(['-DN57_DTC_TABLE'] if private else []),'-I'+cc.path(ROOT/'include'),
+    return [*cfw.APP_CFLAGS,'-DN57_PRODUCTION','-I'+cc.path(ROOT/'include'),
             '-isystem',cc.path(sdk/'include-app/libc'),'-isystem',cc.run(['-print-file-name=include']).strip(),
             '-isystem',cc.path(sdk/'include')]
 
-def compile_app(sdk,private_table=None):
+def compile_app(sdk):
     cfw=load_cfw(sdk);out=ROOT/'out/sh4';out.mkdir(parents=True,exist_ok=True)
     cc=cfw.FreeCompiler([ROOT,sdk])
     so,script=out/'app.so',out/'app.map'
     script.write_text('{ global: cfw_app_query; local: *; };\n',encoding='ascii',newline='\n')
-    cc.run([*app_flags(cfw,cc,sdk,bool(private_table)),*cfw.APP_LDFLAGS,'-Wl,--version-script,'+cc.path(script),
+    cc.run([*app_flags(cfw,cc,sdk),*cfw.APP_LDFLAGS,'-Wl,--version-script,'+cc.path(script),
             *[cc.path(ROOT/'src'/(s+'.c')) for s in SOURCES],'-lgcc','-o',cc.path(so)])
     cfw.check_app(sdk,so)
     return so
@@ -155,10 +155,8 @@ def main():
         if args.host_test or args.dev:p.error('Private packages require the pinned SDK')
         from verify_package import check_profile
         check_profile(args.private_profile.read_bytes())
-    table=ROOT/'private/diagnosis/dtc.h'
-    if args.private_profile and not table.is_file():raise ValueError('Generate the local DTC table first')
     sdk,info=sdk_check(args.sdk,args.dev,('windows' if os.name=='nt' else 'linux') if args.host_test else None)
     if args.host_test:host_test(sdk)
-    else:package({'app.so':compile_app(sdk,table if args.private_profile else None)},sdk,info,args.private_profile,args.dev)
+    else:package({'app.so':compile_app(sdk)},sdk,info,args.private_profile,args.dev)
 
 if __name__=='__main__':main()

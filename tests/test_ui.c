@@ -54,7 +54,7 @@ static void engines_drive(lv_disp_t *display,N57Ui *ui){
   for(j=0;j<i;j++)if(!strcmp(engines[j].name,e->name))break;
   if(j<i)continue;
   assert(!n57_profile_builtin(e->definition,&p) && p.count);
-  n57_init(&m,0);n57_available(&m,engine_signals(&p,e));m.live_only=1;
+  n57_init(&m,0);n57_available(&m,engine_signals(&p,e));
   snprintf(m.identity,sizeof m.identity,"%s / %s",e->diesel?"DDE":"DME",e->name);
   if(!n57_visible(&m,N57_DRIVE)){printf("no Driving page: %s\n",e->name);continue;}
   m.page=N57_DRIVE;count=n57_drive_signals(&m,ids);assert(count);
@@ -134,7 +134,7 @@ static void user_pages(lv_disp_t *display){
 int main(int argc,char **argv){
  lv_disp_draw_buf_t buffer;lv_disp_drv_t drv;lv_disp_t *display;lv_color_t *draw;
  N57Ui ui;N57Model m;unsigned i,page;char name[128];
- static const char *names[]={"drive","engine","dpf","charts","diagnosis","settings"};
+ static const char *names[]={"drive","engine","dpf","charts","settings"};
  assert(!strcmp(cicfw_lvgl_contract(),CICFW_LVGL_CONTRACT));
  width=argc>1?(unsigned)atoi(argv[1]):1280;height=480;
  pixels=calloc(width*height,4);draw=(lv_color_t *)pixels;assert(pixels);
@@ -145,7 +145,7 @@ int main(int argc,char **argv){
  n57_init(&m,1);strcpy(m.identity,"DDE / D73N57B0 N57");for(i=0;i<150;i++){n57_demo(&m,i*1000u);n57_tick(&m,i*1000u);}
  for(page=0;page<N57_PAGES;page++){
   m.page=page;n57_ui_update(&ui,&m,149000);lv_refr_now(display);
-  assert(!strncmp(lv_label_get_text(ui.status),"DEMO",4) && lv_obj_has_flag(ui.status,LV_OBJ_FLAG_HIDDEN)==(page!=N57_DIAG_PAGE));assert(presents);
+  assert(!strncmp(lv_label_get_text(ui.status),"DEMO",4) && lv_obj_has_flag(ui.status,LV_OBJ_FLAG_HIDDEN));assert(presents);
   if(page==N57_DRIVE)assert(lv_obj_get_style_text_font(ui.values[N57_RPM],0)==&lv_font_montserrat_48);
   if(page==N57_CHARTS){
    unsigned x,y,series_pixels=0;
@@ -187,27 +187,13 @@ int main(int argc,char **argv){
   assert(has_text(ui.screen,"PETROL") && has_text(ui.screen,"LAMBDA BANK 1") && ui.values[N57_WASTEGATE]);
   snprintf(name,sizeof name,"out/preview/petrol-page-%u.ppm",width);image(name);
  }
- m.page=N57_DIAG_PAGE;m.dtc_count=3;strcpy(m.status,"ECU identificada / valores de solo lectura");
- strcpy(m.dtc[0],"4A5E Ausente guardado Calentador cilindro 2");
- strcpy(m.dtc[1],"4A5F Presente guardado Centralita de precalentamiento");
- strcpy(m.dtc[2],"40E9 Ausente guardado EGR - control de posicion");
- n57_ui_update(&ui,&m,149000);lv_refr_now(display);
- assert(has_text(ui.screen,"4A5F Active, stored | Glow plug module"));
- assert(has_text(ui.screen,"40E9 Stored, inactive | EGR - position control"));
- snprintf(name,sizeof name,"out/preview/faults-en-%u.ppm",width);image(name);
- assert(has_text(ui.screen,"4A5E Stored, inactive | Cylinder 2 glow plug"));
- assert(has_text(ui.screen,"Read fault codes"));
- m.spanish=1;n57_ui_update(&ui,&m,149000);
- assert(has_text(ui.screen,m.dtc[0]));lv_refr_now(display);
- snprintf(name,sizeof name,"out/preview/faults-es-%u.ppm",width);image(name);
- m.spanish=0;m.opened_fault=3;m.freeze_count=4;
- strcpy(m.freeze[0],m.dtc[2]);strcpy(m.freeze[1],"Valvula demasiado abierta");
- strcpy(m.freeze[2],"Testigo no | 3 veces | 120000 km");strcpy(m.freeze[3],"EGR posicion real  55.00 %");
- n57_ui_update(&ui,&m,149000);
- assert(has_text(ui.screen,"Valve too far open"));
- assert(has_text(ui.screen,"Warning lamp off | 3 occurrences | 120000 km"));
- assert(has_text(ui.screen,"Actual EGR position  55.00 %"));
- m.opened_fault=0;
+ /* No page of faults; Settings tells which ECU answers, and the page comes back after it was lost. */
+ m.page=N57_SETTINGS;n57_ui_update(&ui,&m,149000);assert(!has_text(ui.screen,"DIAGNOSTICS") && !has_text(ui.screen,"DIAGNOSIS"));
+ assert(has_text(ui.screen,"Primary ECU (12): DDE / D73N57B0 N57"));
+ {N57Mask mask=m.available;
+  m.page=N57_ENGINE;n57_available(&m,0);assert(m.page==N57_SETTINGS);n57_available(&m,mask);assert(m.page==N57_DRIVE);
+  m.page=N57_ENGINE;n57_available(&m,0);n57_key(&m,13,1,1);n57_available(&m,mask);assert(m.page==N57_SETTINGS);
+  m.selected=0;strcpy(m.status,"ECU identificada / valores de solo lectura");}
  m.page=N57_DPF;n57_sample(&m,N57_REGEN,1,149000,N57_DEMO);
  n57_ui_update(&ui,&m,149000);lv_refr_now(display);assert(has_text(ui.screen,"Active"));
  m.spanish=1;n57_ui_update(&ui,&m,149000);assert(has_text(ui.screen,"Activa"));
@@ -239,7 +225,7 @@ int main(int argc,char **argv){
   N57Ui quiet;unsigned known;
   for(known=0;known<2;known++){
    assert(n57_ui_init(&quiet,(int)width,(int)height)==0);
-   n57_init(&m,0);n57_available(&m,known?N57_BIT(N57_RPM)|N57_BIT(N57_COOLANT)|N57_BIT(N57_OIL):0);m.live_only=1;
+   n57_init(&m,0);n57_available(&m,known?N57_BIT(N57_RPM)|N57_BIT(N57_COOLANT)|N57_BIT(N57_OIL):0);
    if(known){m.page=N57_DRIVE;n57_sample(&m,N57_RPM,2400,1000,N57_DIAG);} /* the first value shows the needle: whole dial */
    n57_ui_update(&quiet,&m,1000);lv_refr_now(display);sent=presents=0;
    for(i=0;i<20;i++){n57_ui_update(&quiet,&m,1000+i*33u);lv_refr_now(display);}
@@ -255,7 +241,7 @@ int main(int argc,char **argv){
   static const N57Mask masks[]={0,N57_BIT(N57_RPM)|N57_BIT(N57_COOLANT),0};
   for(es=0;es<2;es++)for(page=0;page<N57_PAGES;page++){
    assert(n57_ui_init(&fresh,(int)width,(int)height)==0);
-   n57_init(&m,0);n57_available(&m,0);m.live_only=1;m.spanish=es;
+   n57_init(&m,0);n57_available(&m,0);m.spanish=es;
    if(page)m.page=page;             /* page 0: whatever page the model starts on */
    strcpy(m.status,"Identificando ECU");
    for(stage=0;stage<3;stage++)for(l=0;l<N57_LAYOUTS;l++){
@@ -270,5 +256,5 @@ int main(int argc,char **argv){
  }
  user_pages(display);
  n57_ui_finish(&ui);lv_disp_remove(display);free(pixels);
- puts("ui: real LVGL, six views, demo label, current/stale data, bounds OK");return 0;
+ puts("ui: real LVGL, five views, demo label, current/stale data, bounds OK");return 0;
 }

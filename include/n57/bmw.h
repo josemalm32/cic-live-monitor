@@ -4,7 +4,7 @@
 /* The pages of the monitor as BMW lists. Only text and state: no BMW calls, I/O or threads. */
 #define N57_BMW_ROWS 31u
 #define N57_BMW_TEXT 64u
-enum N57BmwAction {N57_BMW_NONE,N57_BMW_BACK,N57_BMW_NEXT,N57_BMW_PREVIOUS,N57_BMW_PEAKS,N57_BMW_READ,N57_BMW_FAULT,
+enum N57BmwAction {N57_BMW_NONE,N57_BMW_PEAKS,
  N57_BMW_UNIT,N57_BMW_LOG,N57_BMW_EXPORT,N57_BMW_RESET,N57_BMW_ALERT,N57_BMW_LIMIT,N57_BMW_BANK,
  N57_BMW_IMPORT,N57_BMW_STOCK};
 /* kind and checked: CICFW_ROW_* of CFW, 0 button, 1 check, 2 radio. */
@@ -12,7 +12,7 @@ typedef struct {unsigned kind,checked,action,arg;char text[N57_BMW_TEXT];} N57Bm
 typedef struct {
  N57Model m;N57Client client;
  unsigned page; /* N57Page; not m.page, which the model moves by itself */
- unsigned offset,peaks,spanish,loaded; /* loaded: settings read, they can be changed */
+ unsigned peaks,spanish,loaded; /* loaded: settings read, they can be changed */
 } N57Bmw;
 void n57_bmw_reset(N57Bmw *); /* new session; keeps page and language */
 void n57_bmw_open(N57Bmw *,unsigned page);

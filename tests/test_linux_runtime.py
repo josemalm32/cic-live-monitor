@@ -56,7 +56,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(seen,set(range(32)))
             self.assertLessEqual({'T','CAP','LOGSTATE'},kinds)
             self.assertIn('P',kinds,'paired acquisition was split by publication/backpressure')
-            for command in (b'N57/1 C 1 LOG 1',b'N57/1 C 2 DTC'):
+            for command in (b'N57/1 C 1 LOG 1',b'N57/1 C 2 EXPORT'):
                 ack=command.split()[2];deadline=time.monotonic()+3
                 while time.monotonic()<deadline:
                     ui.sendto(command,str(session/'ctl'))
@@ -117,14 +117,13 @@ class RuntimeTests(unittest.TestCase):
             while time.monotonic()<deadline:
                 try:packet=ui.recv(192)
                 except socket.timeout:continue
-                if len(reads)>1:ui.sendto(b'N57/1 C 1 DTC',str(session/'ctl'))
-                if b'DTC 123456 / estado 0C' in packet:seen=True;break
+                if len(reads)>1:seen=True;break
             self.assertTrue(seen,requests)
             block=['2c03f303','2c01f3031234010212350102','22f303']
             at=[i for i,q in enumerate(requests) if q=='22f303'][:2]
             for i in at:self.assertEqual(requests[i-2:i+1],block,requests)   # defined again after the lost connection
             self.assertIn('22f150',requests[at[0]:at[1]],'values read before the ECU was identified again')
-            self.assertEqual(requests.count('19020c'),1)
+            self.assertNotIn('19020c',requests)   # fault codes belong to BMW Diagnostics
         finally:
             process.terminate();process.wait(timeout=4);ui.close()
 

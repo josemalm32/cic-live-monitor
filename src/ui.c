@@ -26,7 +26,7 @@ static unsigned spanish;
 #define GREEN 0x46d39a
 #define RED 0xff5a5a
 #define SELECT 0x2a1416
-static const char *pages[]={"Conduccion","Motor","DPF","Graficas","Diagnosis","Ajustes"};
+static const char *pages[]={"Conduccion","Motor","DPF","Graficas","Ajustes"};
 /* Petrol engines have no particulate filter: the DPF slot shows mixture, ignition and boost control. */
 static const char *page_name(const N57Model *m,unsigned i)
 {return i==N57_DPF && !(m->available&N57_FILTER_MASK)?"Gasolina":pages[i];}
@@ -261,7 +261,7 @@ static void build_page(N57Ui *u,const N57Model *m)
  memset(u->seg,0,sizeof u->seg);u->seg_count=u->seg_lit=0;
  u->user=NULL;memset(u->widget,0,sizeof u->widget);
  memset(u->series,0,sizeof u->series);u->chart=NULL;u->fps=NULL;u->detail=NULL;u->page=m->page;u->detail_id=m->detail;
- /* No header: the whole screen above the tabs is data. Identity lives on the Diagnosis page. */
+ /* No header: the whole screen above the tabs is data. The identity is in Settings. */
  for(i=0;i<count;i++)tabs+=n57_visible(m,order[i]);
  for(i=0;i<count;i++)if(n57_visible(m,order[i])){
   unsigned page=order[i];
@@ -316,40 +316,14 @@ static void build_page(N57Ui *u,const N57Model *m)
    u->series[i]=lv_chart_add_series(u->chart,lv_color_hex(colors[i]),LV_CHART_AXIS_PRIMARY_Y);
   }
   label(u->screen,"Escala normalizada 0-100%  /  ventana de 5 minutos",26,top+23,w-52,&lv_font_montserrat_14,MUTED);
- }else if(m->page==N57_DIAG_PAGE){
-  lv_obj_t *p=panel(u->screen,24,top,w-48,bottom-top-8);
-  caps(label(p,"CENTRALITA MOTOR",18,15,w-84,&lv_font_montserrat_14,HOT));
-  label(p,m->identity,18,43,w-84,&lv_font_montserrat_20,TEXT);
-  if(m->live_only){
-   if(m->available){
-    unsigned count=0;
-    for(i=0;i<N57_BOOST;i++)if(m->available & N57_BIT(i))count++;
-    {char summary[96];
-     snprintf(summary,sizeof summary,spanish?"Datos en vivo   /   %u indicadores":"Live data   /   %u signals",count);
-     label(p,summary,18,102,w-84,&lv_font_montserrat_20,AMBER);}
-   }
-   label(p,spanish?"Izq/der: cambiar de pagina":"Left/right: change page",18,152,w-84,&lv_font_montserrat_14,MUTED);
-   return;
-  }
-  {
-   unsigned at=m->opened_fault?m->scroll:m->fault_index;
-   unsigned total=m->opened_fault?m->freeze_count:m->dtc_count+1;
-   unsigned start=at>7?at-7:0;
-   char hint[96];
-   snprintf(hint,sizeof hint,"%s   %u/%u",m->opened_fault?"Girar: condiciones   Pulsar: volver":"Girar: seleccionar   Pulsar: abrir   Izq/der: pagina",total?at+1:0,total);
-   label(p,hint,18,81,w-84,&lv_font_montserrat_14,MUTED);
-   if(!total)label(p,"Leyendo detalle...",18,108,w-84,&lv_font_montserrat_20,MUTED);
-   for(i=start;i<total && i<start+8;i++){
-    const char *row=m->opened_fault?m->freeze[i]:(i?m->dtc[i-1]:"Leer averias");
-    label(p,row,18,108+(int)(i-start)*25,w-84,&lv_font_montserrat_20,i==at?HOT:TEXT);
-   }
-  }
  }else {
-  const char *items[N57_SETTINGS_ITEMS];static const char *layouts[]={"Presentacion: relojes","Presentacion: digital","Presentacion: barras","Presentacion: minima"};char limits[3][96],import[128];items[0]=m->units_cv?"Potencia: CV":"Potencia: kW";
+  const char *items[N57_SETTINGS_ITEMS];static const char *layouts[]={"Presentacion: relojes","Presentacion: digital","Presentacion: barras","Presentacion: minima"};char limits[3][96],import[128],ecu[160];items[0]=m->units_cv?"Potencia: CV":"Potencia: kW";
   snprintf(import,sizeof import,"%s%s%s","Importar pantallas del USB",m->screens_note[0]?": ":"",m->screens_note);
   items[9]=import;items[10]="Volver a las pantallas de serie";
   items[8]=layouts[m->layout%N57_LAYOUTS];
-  items[7]=m->secondary?(spanish?"Centralita secundaria (13)":"Secondary ECU (13)"):(spanish?"Centralita principal (12)":"Primary ECU (12)");
+  snprintf(ecu,sizeof ecu,"%s: %.95s",m->secondary?(spanish?"Centralita secundaria (13)":"Secondary ECU (13)"):
+   (spanish?"Centralita principal (12)":"Primary ECU (12)"),m->identity);
+  items[7]=ecu;
   items[1]=m->logging?"Registro CSV: activado":"Registro CSV: desactivado";
   items[2]="Exportar registros a USB";items[3]="Reiniciar maximos de sesion";
   for(i=0;i<3;i++){
@@ -386,7 +360,7 @@ static void build_page(N57Ui *u,const N57Model *m)
 static void build(N57Ui *u,const N57Model *m)
 {
  build_page(u,m);
- /* Status pill above the tabs: only for alerts, missing data and on Diagnosis. */
+ /* Status pill above the tabs: only for alerts and missing data. */
  u->status=label(u->screen,m->status,u->width/2-320,u->height-84,640,&lv_font_montserrat_14,TEXT);
  lv_obj_set_style_text_align(u->status,LV_TEXT_ALIGN_CENTER,0);
  lv_obj_set_style_bg_color(u->status,lv_color_hex(PANEL2),0);lv_obj_set_style_bg_opa(u->status,LV_OPA_COVER,0);
@@ -399,8 +373,7 @@ static unsigned long mix(unsigned long h,const void *p,size_t n)
 {const unsigned char *b=p;while(n--){h^=*b++;h*=16777619UL;h&=0xffffffffUL;}return h;}
 static unsigned long build_key(const N57Model *m)
 {
- unsigned long h=2166136261UL;unsigned i;
- h=mix(h,&m->live_only,sizeof m->live_only);
+ unsigned long h=2166136261UL;
  h=mix(h,&m->secondary,sizeof m->secondary);
  h=mix(h,&m->screens_serial,sizeof m->screens_serial);h=mix(h,m->screens_note,strlen(m->screens_note));
  h=mix(h,&m->available,sizeof m->available);
@@ -410,13 +383,6 @@ static unsigned long build_key(const N57Model *m)
  h=mix(h,m->favorites,sizeof m->favorites);h=mix(h,&m->favorite_slot,sizeof m->favorite_slot);
  h=mix(h,&m->units_cv,sizeof m->units_cv);h=mix(h,&m->layout,sizeof m->layout);h=mix(h,&m->logging,sizeof m->logging);
  h=mix(h,m->limits,sizeof m->limits);h=mix(h,m->identity,strlen(m->identity));
- h=mix(h,&m->fault_index,sizeof m->fault_index);
- h=mix(h,&m->scroll,sizeof m->scroll);
- h=mix(h,&m->opened_fault,sizeof m->opened_fault);
- h=mix(h,&m->freeze_count,sizeof m->freeze_count);
- for(i=0;i<m->freeze_count;i++)h=mix(h,m->freeze[i],strlen(m->freeze[i]));
- h=mix(h,&m->dtc_count,sizeof m->dtc_count);
- for(i=0;i<m->dtc_count;i++)h=mix(h,m->dtc[i],strlen(m->dtc[i]));
  if(m->detail && m->selected<N57_SIGNALS){
   h=mix(h,&m->peak_valid[m->selected],sizeof(unsigned));h=mix(h,&m->peaks[m->selected],sizeof(double));
   h=mix(h,&m->sample[m->selected].source,sizeof(unsigned));
@@ -436,7 +402,7 @@ void n57_ui_update(N57Ui *u,const N57Model *m,uint32_t now)
 {
  unsigned i;char b[128];
  spanish=m->spanish;
- /* Settings, diagnosis and detail contain selection/identity text: rebuild on update. */
+ /* Settings and detail contain selection/identity text: rebuild on update. */
  {
   /* Rebuilding repaints the whole 1280x480 overlay: only when its content changed. */
   unsigned long key=build_key(m);
@@ -453,7 +419,7 @@ void n57_ui_update(N57Ui *u,const N57Model *m,uint32_t now)
   {lv_color_t bg=lv_color_hex(alert?HOT:PANEL2);
    if(lv_obj_get_style_bg_color(u->status,0).full!=bg.full)lv_obj_set_style_bg_color(u->status,bg,0);}
   /* Clearing or setting the flag repaints even when it does not change. */
-  {int hide=!(alert || !m->available || m->page==N57_DIAG_PAGE);
+  {int hide=!(alert || !m->available);
    if(hide!=(int)lv_obj_has_flag(u->status,LV_OBJ_FLAG_HIDDEN)){
     if(hide)lv_obj_add_flag(u->status,LV_OBJ_FLAG_HIDDEN);else lv_obj_clear_flag(u->status,LV_OBJ_FLAG_HIDDEN);
    }}

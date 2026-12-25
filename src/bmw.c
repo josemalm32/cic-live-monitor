@@ -4,7 +4,6 @@
 #include <string.h>
 #define N57_BMW_LIST_TEXT
 #include "text.h"
-#define PAGE_ITEMS 20u
 #define READY_TEXT "ECU identificada / valores de solo lectura"
 static const struct {unsigned signal;double min,max,step,start;const char *name;} alert[3]={
  {N57_COOLANT,90,130,5,110,"Aviso personal refrigerante"},
@@ -57,7 +56,6 @@ const char *n57_bmw_page_name(const N57Bmw *b,unsigned page)
  case N57_DRIVE:return "Conduccion";
  case N57_ENGINE:return "Motor";
  case N57_DPF:return !b->m.available?"DPF / Gasolina":(b->m.available & N57_FILTER_MASK)?"DPF":"Gasolina";
- case N57_DIAG_PAGE:return "Averias";
  default:return "Ajustes";
  }
 }
@@ -68,11 +66,11 @@ void n57_bmw_reset(N57Bmw *b)
  strcpy(note,b->m.screens_note);
  memset(b,0,sizeof *b);n57_init(&b->m,0);
  b->m.screens=screens;b->m.screens_serial=serial;strcpy(b->m.screens_note,note);
- b->m.available=0;b->m.live_only=1;b->page=page;b->spanish=spanish;
+ b->m.available=0;b->page=page;b->spanish=spanish;
 }
 void n57_bmw_open(N57Bmw *b,unsigned page)
 {
- b->page=page;b->offset=0;b->m.opened_fault=b->m.fault_index=0;
+ b->page=page;
 }
 N57Mask n57_bmw_needed(N57Bmw *b)
 {
@@ -119,31 +117,6 @@ static void values(List *l,uint32_t now)
  if(!shown && m->available)put(l,0,0,N57_BMW_NONE,0,"Este motor no da estos valores");
  if(!m->available || strcmp(m->status,READY_TEXT))put(l,0,0,N57_BMW_NONE,0,m->status);
 }
-/* Long lists go in parts: CFW takes up to 32 rows. */
-static void part(List *l,unsigned total,char text[][64],unsigned action)
-{
- unsigned i,end;N57Bmw *b=l->b;
- if(b->offset>=total)b->offset=0;
- end=b->offset+PAGE_ITEMS<total?b->offset+PAGE_ITEMS:total;
- for(i=b->offset;i<end;i++)put(l,0,0,action,i+1u,text[i]);
- if(end<total)put(l,0,0,N57_BMW_NEXT,0,"Siguiente");
- if(b->offset)put(l,0,0,N57_BMW_PREVIOUS,0,"Anterior");
-}
-static void faults(List *l)
-{
- N57Bmw *b=l->b;N57Model *m=&b->m;
- if(m->opened_fault){
-  put(l,0,0,N57_BMW_BACK,0,"\xc2\xab Volver");
-  put(l,0,0,N57_BMW_NONE,0,m->dtc[m->opened_fault-1]);
-  if(m->freeze_count)part(l,m->freeze_count,m->freeze,N57_BMW_NONE);
-  else put(l,0,0,N57_BMW_NONE,0,"Leyendo detalle...");
-  return;
- }
- if(!m->available){put(l,0,0,N57_BMW_NONE,0,m->status);return;}
- if(m->live_only){put(l,0,0,N57_BMW_NONE,0,"Averias de este motor: usa BMW Diagnostics");return;}
- put(l,0,0,N57_BMW_READ,0,b->client.pending.id && !b->client.freeze && !m->dtc_count?"Leyendo...":"Leer averias");
- part(l,m->dtc_count,m->dtc,N57_BMW_FAULT);
-}
 static void settings(List *l)
 {
  N57Bmw *b=l->b;N57Model *m=&b->m;unsigned i;char line[96];
@@ -174,8 +147,7 @@ unsigned n57_bmw_rows(N57Bmw *b,N57BmwRow rows[N57_BMW_ROWS],uint32_t now,int *f
  memset(rows,0,N57_BMW_ROWS*sizeof *rows);
  l.b=b;l.row=rows;l.count=0;l.form=0;
  n57_derive(&b->m,now);
- if(b->page==N57_DIAG_PAGE)faults(&l);
- else if(b->page==N57_SETTINGS)settings(&l);
+ if(b->page==N57_SETTINGS)settings(&l);
  else values(&l,now);
  *form=l.form;return l.count;
 }
@@ -183,15 +155,7 @@ int n57_bmw_select(N57Bmw *b,unsigned action,unsigned arg)
 {
  N57Model *m=&b->m;
  switch(action){
- case N57_BMW_BACK:m->opened_fault=m->fault_index=0;b->offset=0;break;
- case N57_BMW_NEXT:b->offset+=PAGE_ITEMS;break;
- case N57_BMW_PREVIOUS:b->offset=b->offset>PAGE_ITEMS?b->offset-PAGE_ITEMS:0;break;
  case N57_BMW_PEAKS:b->peaks=!b->peaks;break;
- case N57_BMW_READ:m->fault_index=0;if(!n57_client_command(m,&b->client,N57_CMD_DTC))b->offset=0;break;
- case N57_BMW_FAULT:
-  m->fault_index=arg;
-  if(arg && arg<=m->dtc_count && !n57_client_command(m,&b->client,N57_CMD_DTC))b->offset=0;
-  break;
  case N57_BMW_LOG:n57_client_command(m,&b->client,N57_CMD_LOG);break;
  case N57_BMW_EXPORT:n57_client_command(m,&b->client,N57_CMD_EXPORT);break;
  case N57_BMW_RESET:memset(m->peak_valid,0,sizeof m->peak_valid);break;

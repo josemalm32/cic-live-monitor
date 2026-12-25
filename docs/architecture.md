@@ -15,7 +15,7 @@ car. It links no library and uses no QNX header. There is no link with Android A
 | `src/screens_ui.h` | app | draws the pages of that file, part of `src/ui.c` |
 | `src/place.c` | both | position and speed: from CFW to a message, and from it to the log |
 | `src/link.c` | both | the two message queues |
-| `src/collector.c` | job | profile, ECU jobs, CSV log, DTC reading |
+| `src/collector.c` | job | profile, ECU jobs, CSV log |
 | `src/transport.c`, `src/car.c` | job | read-only gate; requests to CFW's shared diagnosis service |
 | `src/storage.c` | both | settings (app), CSV logs and export (job) |
 
@@ -51,14 +51,12 @@ N57/1 P <rpm> <torque> <timestamp> <source>
 N57/1 T <status>
 N57/1 I <identification_hex>
 N57/1 PAGE <page> <needed_mask_hex64> <bank>
-N57/1 CAP <available_mask_hex64> <bank> <live_only> <identity>
+N57/1 CAP <available_mask_hex64> <bank> <identity>
 N57/1 POS <lat_2^32> <lon_2^32>
 N57/1 SPEED <km_h>
-N57/1 C <id> DTC
 N57/1 C <id> LOG <0|1>
 N57/1 C <id> EXPORT
 N57/1 A <id>
-N57/1 D <generation> <index> <count> <description>
 ```
 
 - Both sides use the monotonic clock of CFW with u32 subtraction, so wrap-around is safe.
@@ -87,11 +85,11 @@ with the same timestamp and source. History keeps 301 points (five minutes at 1 
 The collector keeps one request in flight and **reads only what is on screen**. The view sends the page and a
 mask of the signals it needs (`n57_needed`): the cards of the visible page, the three chart favorites, the signals
 behind any personal alert limit that is set, and the inputs of derived values (boost needs manifold and barometric
-pressure, power needs RPM and torque). Diagnosis and Settings request nothing. A job none of whose signals is needed
+pressure, power needs RPM and torque). Settings requests nothing. A job none of whose signals is needed
 is skipped. With the CSV log on, every signal is read so the log is complete. Fast values are read
 every 100 ms, temperatures every second and DPF values every 5 s; due jobs run back to back. One query
 has a global 2 s deadline and at most 32 frames of 512 bytes. Repeated loss forces a re-identification
-before the next job. A DTC read is exclusive: no other job runs while it is active.
+before the next job.
 
 ## Rendering
 
@@ -140,7 +138,7 @@ copy in `CFW_DATA`. One value per second of every signal is kept while the graph
 | Preparation step of a job fails | The read is not sent |
 | Screens file with an error | Nothing changes; Settings shows the line and the reason |
 | Position or speed missing or not understood | Its rows are left out of the log |
-| Profile unverified or identity mismatch | No engine value is read; DTC disabled |
+| Profile unverified or identity mismatch | No engine value is read |
 | App fails or stops answering | CFW ends its process and gives the screen back |
 
 ## Dependency on CFW

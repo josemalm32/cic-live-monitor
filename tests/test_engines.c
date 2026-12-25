@@ -36,7 +36,7 @@ int main(void)
  n57_available(&m,engine_signals(&p,e));assert(n57_visible(&m,N57_DPF));
  n57_key(&m,12,1,1);assert(m.page==N57_DPF);
  p.no_dpf=1;n57_available(&m,engine_signals(&p,e));
- assert(!n57_visible(&m,N57_DPF) && m.page==N57_DIAG_PAGE);
+ assert(!n57_visible(&m,N57_DPF) && m.page==N57_DRIVE); /* its page went away: the first one */
  p.no_dpf=0;p.count=2;n57_available(&m,engine_signals(&p,e));
  assert(!n57_visible(&m,N57_DPF));
  r.size=6;memcpy(r.bytes,"\x62\xf1\x50\x0f\x10\xa0",6);
@@ -85,8 +85,6 @@ int main(void)
    if(j==i)unique++;
   }
   assert(unique==85);
-  m.page=N57_DIAG_PAGE;m.live_only=1;assert(n57_key(&m,8,1,1)==N57_CMD_NONE);
-  m.live_only=0;assert(n57_key(&m,8,1,1)==N57_CMD_DTC);
   printf("catalog: %u profiles, %u selectors OK\n",unique,i);
  }
  return 0;

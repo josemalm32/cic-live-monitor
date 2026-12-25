@@ -21,7 +21,7 @@ python tools/build.py --host-test
 | Group | Files |
 |---|---|
 | Model, scheduling, wire protocol | `test_core.c`, `test_control.c`, `test_timeline.py` |
-| Profile and storage | `test_profile_storage.c`, `test_jobs.py`, `test_freeze.c` |
+| Profile and storage | `test_profile_storage.c`, `test_jobs.py` |
 | Transport (simulated servers) | `test_moip.py`, `test_tas.py`, `test_transport_backend.*`, `test_diag.py` |
 | UI and rendering (real LVGL, 1280x480 and 800x480) | `test_ui.c`, `test_host.py` |
 | Menu, BMW pages, graphic view and engine session | `test_main.c` |
@@ -62,11 +62,9 @@ other, without laboratory modes.
 
 ## Private package (with the DDE profile)
 
-The PRG and the identity stay out of Git. Generate the local fault table first, then pass a verified
-profile:
+The PRG and the identity stay out of Git. Pass a verified profile:
 
 ```powershell
-python tools/dtc_catalog.py C:/EDIABAS/ECU/D73N57B0.prg private/diagnosis/dtc.h
 python tools/build.py --private-profile private/diagnosis/dde.profile
 python tools/verify_package.py out/bmw-cic-live-monitor-<version>-private.zip
 ```

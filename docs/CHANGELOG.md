@@ -2,6 +2,13 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.9.1 - Without fault codes
+
+- The Diagnostics page and the fault code list are gone, in both views and in the screen editor. BMW Diagnostics reads the fault
+  codes of every control unit, the engine included.
+- Settings shows which engine ECU was found, next to the choice of ECU.
+- When the ECU stops answering the app shows Settings, and goes back to the first page as soon as it answers again.
+
 ## 0.9.0 - Your own screens
 
 - The pages of the graphic view and the BMW lists can be designed in a web editor and imported from the USB drive with

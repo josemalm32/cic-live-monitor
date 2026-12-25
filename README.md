@@ -17,7 +17,6 @@ Runs as an isolated [CFW](https://github.com/josemalm32/cic-plugin-framework) ap
 - **Diesel and petrol pages**: DPF soot, ash and regeneration on diesels; ignition advance, lambda,
   throttle, wastegate and low-pressure fuel on petrol engines.
 - **Charts** of any three signals over five minutes.
-- **Fault codes** of the engine ECU with readable descriptions.
 - **Personal alerts** for coolant, oil and boost, session peaks, CSV logging with export to USB.
 - **Your own screens**: design pages and lists in the [screen editor](https://josemalm32.github.io/cic-live-monitor/editor.html)
   and import them from the USB drive.
@@ -27,7 +26,7 @@ Runs as an isolated [CFW](https://github.com/josemalm32/cic-plugin-framework) ap
 ## Two views
 
 The entry opens a menu. **Graphic view** is the full-screen monitor. The other rows open the same values as normal BMW
-lists: Driving, Engine, DPF or Petrol, Fault codes and Settings.
+lists: Driving, Engine, DPF or Petrol, and Settings.
 
 ![Driving page as a BMW list](docs/images/bmw-driving.png)
 
@@ -55,15 +54,17 @@ or petrol.
 | ![Diesel engine page](docs/images/engine.png) | ![Petrol engine page](docs/images/petrol-engine.png) |
 | **DPF** | **Petrol** |
 | ![DPF regeneration](docs/images/dpf.png) | ![Ignition, lambda, throttle, wastegate and fuel pressure](docs/images/petrol.png) |
-| **Charts** | **Fault codes** |
-| ![Five-minute history](docs/images/charts.png) | ![Engine fault codes](docs/images/faults.png) |
-| **Settings** | **800 x 480 screens** |
-| ![Monitor settings](docs/images/settings.png) | ![Gauges on an 800 x 480 CIC](docs/images/drive-gauges-800.png) |
+| **Charts** | **Settings** |
+| ![Five-minute history](docs/images/charts.png) | ![Monitor settings](docs/images/settings.png) |
+| **800 x 480 screens** | |
+| ![Gauges on an 800 x 480 CIC](docs/images/drive-gauges-800.png) | |
 
 Only the pages and values the ECU provides are shown. Diesel engines get the **DPF** page, petrol
-engines the **Petrol** page in the same place. The whole screen is used for data: the ECU identity and
-connection status live on the **Diagnostics** page, and a short status bar appears above the tabs only
-for alerts.
+engines the **Petrol** page in the same place. The whole screen is used for data: the ECU found is
+shown in **Settings**, and a short status bar appears above the tabs only for alerts and while the engine does not answer.
+
+The monitor does not read fault codes. [BMW Diagnostics](https://github.com/josemalm32/cic-bmw-diagnostics) reads and clears
+those of every control unit.
 
 ## Your own screens
 

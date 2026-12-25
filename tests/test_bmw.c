@@ -13,7 +13,7 @@ int main(void)
  char p[N57_WIRE_MAX];unsigned i;N57Mask all=N57_READ_MASK&~N57_PETROL_MASK;
  n57_bmw_reset(&b);n57_bmw_open(&b,N57_DRIVE);packet("N57/1 T Identificando ECU");
  assert(rows()==1 && !strcmp(r[0].text,"Identifying ECU") && !n57_bmw_needed(&b));
- snprintf(p,sizeof p,"N57/1 CAP %llx 0 0 DDE / D73N57B0 N57",(unsigned long long)all);
+ snprintf(p,sizeof p,"N57/1 CAP %llx 0 DDE / D73N57B0 N57",(unsigned long long)all);
  assert(packet(p)==1 && b.page==N57_DRIVE);packet("N57/1 T ECU identificada / valores de solo lectura");
  assert(rows()==6 && !form && !strcmp(r[0].text,"RPM: --"));
  packet("N57/1 P 3000 400 900 1");packet("N57/1 S 1 92 900 1");packet("N57/1 S 3 2500 900 1");packet("N57/1 S 4 1000 900 1");
@@ -37,16 +37,7 @@ int main(void)
  n57_bmw_open(&b,N57_SETTINGS);press("Coolant warning");assert(b.m.limits[0]==0);
  press("CSV log");assert(!strcmp(b.client.pending.packet,"N57/1 C 1 LOG 1"));done();packet("N57/1 LOGSTATE 1 0");
  assert(r[find("CSV log")].checked);press("Export logs to USB");assert(strstr(b.client.pending.packet,"EXPORT"));done();
- /* Fault codes: list in parts, detail, back. */
- n57_bmw_open(&b,N57_DIAG_PAGE);assert(rows()==1);press("Read fault codes");assert(find("Reading...")==0);
- for(i=0;i<25;i++){snprintf(p,sizeof p,"N57/1 D %lu %u 25 4B%02X test",(unsigned long)b.client.generation,i,i);packet(p);}
- done();assert(rows()==22);press("Next");assert(rows()==7 && !strcmp(r[1].text,"4B14 test"));
- n57_bmw_select(&b,r[1].action,r[1].arg);assert(strstr(b.client.pending.packet,"FREEZE 21"));
- assert(rows()==3 && r[0].action==N57_BMW_BACK && !strcmp(r[1].text,"4B14 test"));
- snprintf(p,sizeof p,"N57/1 D %lu 0 1 RPM 800",(unsigned long)b.client.generation);packet(p);assert(!strcmp((rows(),r[2].text),"RPM 800"));
- n57_bmw_select(&b,r[0].action,0);assert(rows()==22);
  /* The other ECU: nothing of the first one stays. */
- n57_bmw_open(&b,N57_SETTINGS);press("Second engine ECU");assert(b.m.secondary && !b.m.available && !b.m.dtc_count);
- b.m.live_only=1;b.m.available=1;n57_bmw_open(&b,N57_DIAG_PAGE);assert(rows()==1 && strstr(r[0].text,"BMW Diagnostics"));
- puts("bmw: pages, marks, faults, settings and texts OK");return 0;
+ n57_bmw_open(&b,N57_SETTINGS);press("Second engine ECU");assert(b.m.secondary && !b.m.available);
+ puts("bmw: pages, marks, settings and texts OK");return 0;
 }

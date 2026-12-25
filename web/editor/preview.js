@@ -29,7 +29,7 @@ export async function openPreview() {
     },
     language(l) { live._live_language(l === 'es' ? 1 : 0); },
     drive(now) { live._live_drive(now); },
-    /** Paints a page on the canvas: 0-5 the standard ones, 6 and more those of the file. */
+    /** Paints a page on the canvas: 0-4 the standard ones, 5 and more those of the file. */
     draw(context, page, now, force) {
       live._live_page(page);
       if (!live._live_draw(now) && !force) return;

@@ -25,7 +25,7 @@ python -m unittest discover -s tests
 
 The offline replay exercises 931 signal mappings with 7,382 inputs, including
 out-of-range values. The exported catalog contains the selector and read definitions.
-Vehicle identities, PRGs and fault tables remain local.
+Vehicle identities and PRGs remain local.
 
 Two levels of evidence, never mixed: **host** (PC tests, renders and a simulated car) and **build** (SH4 ELF and package
 checks). Neither proves behaviour in a vehicle.
@@ -35,7 +35,6 @@ checks). Neither proves behaviour in a vehicle.
 | Model, TTL, derived values (boost, power) | pass | n/a |
 | Messages, commands, snapshots | pass | n/a |
 | Profile v1/v2/v3 parser, decoding vs EdiabasLib (26 signals, 224 comparisons) | pass | n/a |
-| Fault list and detail (`18 02`, `17`) vs EdiabasLib synthetic answers (4A5E, 4A5F, 40E9) | pass | n/a |
 | Menu, BMW pages, covered page, session kept and restarted, settings, graphic view | pass | n/a |
 | Screens file: parser with limits, errors and random input (ASan and UBSan), import, refusal and return to the standard screens | pass | n/a |
 | Pages of the screens file at 800 and 1280; standard pages identical, pixel by pixel, to 0.8.0 except Settings | pass | n/a |
@@ -60,7 +59,7 @@ emulator guarantees them. The first car check is done parked; driving checks nee
 1. Cold start from the menu: the page opens and the overlay appears .
 2. Identification: status shows the DDE identity, not "DDE sin identificar".
 3. Live values on every page against INPA or ISTA, at idle and under load.
-4. Fault list, detail and close; no write service ever appears in the trace.
+4. Close; no write service ever appears in the trace.
 5. Back and Menu leave cleanly; PDC takes over and gives the screen back.
 6. Language: Spanish and English, and switching while open.
 7. CSV logging and export to USB.

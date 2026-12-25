@@ -36,14 +36,11 @@ documented in the CFW [MOIP API](https://github.com/josemalm32/cic-plugin-framew
 |---|---|---|
 | Identity | `1A 80` | `5A 80 ...` (BMW reference 8510221) |
 | Live value | `2C 10 <id16> [<id16>...]` | `6C 10 <data>` (the id is not repeated) |
-| Fault list | `18 02 FF FF` | `58 NN {code16 status}*NN` |
-| Fault detail | `17 <code16>` | `57 01 <code16> ...` |
 
-`2C 10` only reads. Fault clearing, adaptations, coding, routines and forced regeneration are not
-implemented and the guard `n57_request_allowed` refuses them before the wire. The guard accepts only:
-`1A 80`, `2C 10`, `18 02`, `17`, UDS `22 <did>`, `19 02`, and the F303 define/clear pair used by the older
-UDS profiles. Detail `17` is allowed only for an index of the last listed fault, and the answer must be
-`57 01` with the requested code.
+`2C 10` only reads. Fault reading and clearing, adaptations, coding, routines and forced regeneration are not
+implemented. The guard `n57_request_allowed` accepts only `1A 80`, `2C 10`, UDS `22 <did>`, the F303 define/clear pair used by
+the older UDS profiles, and the `18 02` and `19 02` that a profile may name in its `dtc` line. The collector never sends those
+two: fault codes belong to BMW Diagnostics.
 
 ## Profile
 
@@ -64,7 +61,7 @@ identity 5a80...            # full positive 1A 80 answer expected from this car
 job <n> <NAME> 2C10<ids> 6C10
 value <signal> <job> <offset> <width> <little> <signed> <scale> <add>
 bit   <signal> <job> <offset> <width> <mask_hex>
-dtc 1802FFFF 5802
+dtc 1802FFFF 5802           # accepted for older profiles, not used
 ```
 
 - Offsets count from the start of the answer (`6C 10` are bytes 0 and 1).
@@ -85,7 +82,7 @@ identifier before selecting live-data jobs. KWP uses the diagnostic index and va
 UDS uses the F150 index. When F150
 gets no answer, `22 F18C` (ECU serial) is requested and logged to show whether the route reaches the
 ECU; it never verifies an identity. Unknown identifiers stop live polling. External profiles
-require an exact identity match. Fault reads require a separate verified definition.
+require an exact identity match.
 
 ## Generating a profile
 
@@ -98,7 +95,6 @@ large values.
 python tools/prepare_reference.py
 python tools/kwp_catalog.py --prg C:/EDIABAS/ECU/D73N57B0.prg `
     --identity <1A80 answer from the car> --out private/diagnosis/dde.profile
-python tools/dtc_catalog.py C:/EDIABAS/ECU/D73N57B0.prg private/diagnosis/dtc.h
 ```
 
 `prepare_reference.py` pins EdiabasLib by Git blob hash (revision `568ce0e`, GPLv3, host tool only, never
@@ -149,13 +145,6 @@ python engines.py         # profiles/ef.inc for the build
 ECU selection matches address, protocol, diagnostic index and variant. On KWP, a newer diagnostic index of
 a known variant uses the profile of the nearest lower index, as the EDIABAS group file does (MSD80 and
 MSD81 list only index `0000`).
-
-## Faults (DTC)
-
-Reading is on demand: **Diagnosis > Read faults**. The collector runs `18 02 FF FF`, lists the codes and
-the CFW UI shows the German PRG text or the Spanish/English table for common faults. Selecting a code runs
-`17` for that code only. Reading is blocked in identify-only mode, with an unverified profile or without
-a matching identity. DTC is an exclusive query for the collector.
 
 ## Timing and limits
 

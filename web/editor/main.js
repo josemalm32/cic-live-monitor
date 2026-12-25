@@ -59,7 +59,7 @@ function draw(force) {
   if (at < 0) { context.fillStyle = '#000'; context.fillRect(0, 0, width, 480); return; }
   live.drive(clock);
   // Without pages of its own the file leaves the standard ones: Driving is the first.
-  live.draw(context, !p ? 0 : p.stock ? M.STOCK.indexOf(p.stock) : 6 + at, clock, force);
+  live.draw(context, !p ? 0 : p.stock ? M.STOCK.indexOf(p.stock) : 5 + at, clock, force);
 }
 function useEngine() {
   const name = $('engine').value;

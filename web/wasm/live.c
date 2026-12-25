@@ -50,7 +50,7 @@ void live_engine(int diesel,unsigned low,unsigned high)
  n57_available(&model,(N57Mask)high<<32|low);
 }
 void live_language(int spanish){model.spanish=spanish!=0;}
-/* 0..5 = usual page, 6 and more = page of the file. */
+/* 0..4 = usual page, 5 and more = page of the file. */
 void live_page(unsigned page){model.page=page;}
 unsigned live_shown(void){return model.page;}
 /* Made-up values of a drive at the given time. */

@@ -35,7 +35,7 @@ The first line is always `LIVESCREENS 1`. `#` starts a comment. The file has at 
 | `value signal` | A value of the list. Up to 20 |
 | `alert coolant`, `oil` or `boost`, and a number | Personal alert, copied to the settings on import. 0 turns it off |
 
-Without any page the standard pages stay, and the same goes for the lists. Fault codes and Settings are always there.
+Without any page the standard pages stay, and the same goes for the lists. Settings is always there.
 
 ## Elements
 

@@ -2,9 +2,9 @@
 #define N57_CORE_H
 #include <stddef.h>
 #include <stdint.h>
-#define N57_VERSION "0.9.0"
+#define N57_VERSION "0.9.1"
 #define N57_HISTORY 301
-#define N57_PAGES 6
+#define N57_PAGES 5
 #define N57_LAYOUTS 4 /* Driving page: gauges, digital, bars, minimal */
 #define N57_SETTINGS_ITEMS 11
 #define N57_WIRE_MAX 192
@@ -26,7 +26,7 @@ typedef unsigned long long N57Mask; /* one bit per signal: more than 32 signals 
 #define N57_DRIVE_MASK (N57_RANGE(N57_RPM,N57_MAP)|N57_BIT(N57_TORQUE)|N57_BIT(N57_POWER)|N57_BIT(N57_BOOST))
 #define N57_DRIVE_SLOTS 6
 #define N57_PAGE_SLOTS 20 /* most values on one page */
-#define N57_TABS 10       /* most pages of the graphic view: 8 of the user, Diagnosis and Settings */
+#define N57_TABS 9        /* most pages of the graphic view: 8 of the user and Settings */
 #define N57_USER_LIST 32u /* page number of the first list of the user; his graphic pages start at N57_PAGES */
 #define N57_ENGINE_MASK (N57_BIT(N57_MAP)|N57_RANGE(N57_BOOST_TARGET,N57_EGT)|N57_RANGE(N57_PEDAL,N57_IGNITION))
 #define N57_EXPORT_MASK N57_RANGE(N57_DPF_DIFF_FLT,N57_SIGNALS)
@@ -36,8 +36,8 @@ typedef unsigned long long N57Mask; /* one bit per signal: more than 32 signals 
 #define N57_READ_MASK (N57_BIT(N57_BOOST)-1u) /* derived signals are never read */
 enum N57Quality { N57_MISSING, N57_VALID, N57_REJECTED };
 enum N57Source { N57_DIAG=1, N57_CIC=2, N57_DEMO=3 };
-enum N57Page { N57_DRIVE, N57_ENGINE, N57_DPF, N57_CHARTS, N57_DIAG_PAGE, N57_SETTINGS };
-enum N57Command { N57_CMD_NONE, N57_CMD_EXIT, N57_CMD_DTC, N57_CMD_LOG, N57_CMD_EXPORT,
+enum N57Page { N57_DRIVE, N57_ENGINE, N57_DPF, N57_CHARTS, N57_SETTINGS };
+enum N57Command { N57_CMD_NONE, N57_CMD_EXIT, N57_CMD_LOG, N57_CMD_EXPORT,
                   N57_CMD_IMPORT, N57_CMD_STOCK }; /* screens file: take the one on the USB drive, back to the usual pages */
 struct N57Screens;
 typedef struct { const char *name, *unit; double min, max; uint32_t ttl; } N57Definition;
@@ -50,18 +50,19 @@ typedef struct {
  N57Sample sample[N57_SIGNALS];
  N57Point history[N57_HISTORY];
  N57Mask available;
- unsigned secondary,live_only;
+ unsigned secondary;
+ unsigned moved; /* Settings is in front only because the ECU was lost: back to the values when it answers */
  unsigned history_head, history_count, page, selected, detail, demo;
  unsigned favorites[3], favorite_slot, units_cv, logging, log_error, layout;
  double limits[3]; /* Personal upper limits: coolant C, oil C, relative boost bar. 0=off. */
  uint32_t history_stamp;
  double peaks[N57_SIGNALS];
  unsigned peak_valid[N57_SIGNALS];
- char identity[96], status[96], dtc[170][64], freeze[32][64];
+ char identity[96], status[96];
  N57Place place;
  const struct N57Screens *screens;unsigned screens_serial; /* pages of the user (screens.h) or NULL; serial changes with them */
  char screens_note[64];                                   /* what came of the last import */
- unsigned spanish, dtc_count, fault_index, freeze_count, scroll, opened_fault;
+ unsigned spanish;
 } N57Model;
 extern const N57Definition n57_definition[N57_SIGNALS];
 void n57_init(N57Model *m, int demo);

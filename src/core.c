@@ -135,8 +135,8 @@ void n57_demo(N57Model *m,uint32_t now)
 }
 
 #endif
-/* Pages with values: everything but Diagnosis and Settings. */
-#define LIVE(page) ((page)!=N57_DIAG_PAGE && (page)!=N57_SETTINGS)
+/* Pages with values: everything but Settings. */
+#define LIVE(page) ((page)!=N57_SETTINGS)
 static const N57UserPage *user_page(const N57Model *m,unsigned page)
 {
  return m->screens && page>=N57_PAGES && page-N57_PAGES<m->screens->pages?&m->screens->page[page-N57_PAGES]:NULL;
@@ -146,13 +146,12 @@ unsigned n57_page_order(const N57Model *m,unsigned out[N57_TABS])
  unsigned i,n=0;
  if(m->screens && m->screens->pages)
   for(i=0;i<m->screens->pages;i++)out[n++]=m->screens->page[i].stock?m->screens->page[i].page:N57_PAGES+i;
- else for(i=0;i<N57_DIAG_PAGE;i++)out[n++]=i;
- out[n++]=N57_DIAG_PAGE;out[n++]=N57_SETTINGS;return n;
+ else for(i=0;i<N57_SETTINGS;i++)out[n++]=i;
+ out[n++]=N57_SETTINGS;return n;
 }
 unsigned n57_first_page(const N57Model *m)
 {
  unsigned order[N57_TABS],i=0;
- if(!m->screens || !m->screens->pages)return !m->available || n57_visible(m,N57_DRIVE)?N57_DRIVE:n57_visible(m,N57_ENGINE)?N57_ENGINE:N57_DIAG_PAGE;
  n57_page_order(m,order);
  if(m->available)while(!n57_visible(m,order[i]))i++;
  return order[i];
@@ -184,7 +183,9 @@ void n57_available(N57Model *m,N57Mask mask)
  if(HAS(N57_RPM) && HAS(N57_TORQUE))mask|=N57_BIT(N57_POWER);
  if(m->available==mask)return;
  m->available=mask;m->history_count=m->history_head=m->detail=0;
- if(!n57_visible(m,m->page))m->page=N57_DIAG_PAGE;
+ if(!n57_visible(m,m->page) || (mask && m->moved)){
+  m->page=mask?n57_first_page(m):N57_SETTINGS;m->moved=!mask;m->selected=0;
+ }
  m->selected=m->page==N57_SETTINGS && !n57_setting_visible(m,0);
  if(!mask)return;
  if(LIVE(m->page))while(!HAS(m->selected))m->selected++;
@@ -202,21 +203,9 @@ int n57_key(N57Model *m,unsigned key,unsigned steps,unsigned pressed)
  if(!pressed) return N57_CMD_NONE;
  if(steps>24) steps=24;
  if(!steps) steps=1;
- if(m->page==N57_DIAG_PAGE){
-  unsigned *at=m->opened_fault?&m->scroll:&m->fault_index;
-  count=m->opened_fault?m->freeze_count:m->dtc_count+1;
-  if(key==2 && m->opened_fault){m->opened_fault=0;return N57_CMD_NONE;}
-  if(key==13 || key==14 || key==9 || key==10){
-   if(key==13 || key==10){if(count)*at=*at+steps<count?*at+steps:count-1;}
-   else *at=*at>steps?*at-steps:0;
-   return N57_CMD_NONE;
-  }
-  if(key==8 && m->opened_fault){m->opened_fault=0;return N57_CMD_NONE;}
-  if(key==11 || key==12)m->opened_fault=0;
- }
+ m->moved=0;
  if(key==2) {if(m->detail){m->detail=0;return N57_CMD_NONE;}return N57_CMD_EXIT;}
  if(key==8) {
-  if(m->page==N57_DIAG_PAGE) return m->live_only?N57_CMD_NONE:N57_CMD_DTC;
   if(m->page==N57_SETTINGS) {
    if(m->selected==7)m->secondary=!m->secondary;
    else if(m->selected==8)m->layout=(m->layout+1u)%N57_LAYOUTS;
@@ -304,7 +293,7 @@ unsigned n57_page_signals(const N57Model *m,unsigned page,unsigned ids[N57_PAGE_
  case N57_ENGINE:list=engine;count=sizeof engine/sizeof *engine;break;
  case N57_DPF:list=dpf;count=sizeof dpf/sizeof *dpf;break;
  case N57_CHARTS:list=m->favorites;count=3;break;
- default:return 0; /* Diagnosis and Settings show no live values */
+ default:return 0; /* Settings shows no live values */
  }
  for(i=0;i<count;i++)ids[i]=list[i];
  return count;

@@ -36,7 +36,6 @@ int n57_request_allowed(const unsigned char *r,unsigned n,const unsigned char *p
    return (pn==2 || pn==4) && !memcmp(r+1,p+1,pn-1);
   }
  }
- if(n==3 && r[0]==0x17)return pn==4 && p[1]==1 && !memcmp(r+1,p+2,2);
  if(n==3 && r[0]==0x22)return pn==3 && !memcmp(r+1,p+1,2);
  if(n==3 && r[0]==0x19 && r[1]==2)return pn==2 && p[1]==2;
  /* KWP2000 DDE: 2C 10 <id16>... read by identifier -> 6C 10 data; 18 02 FFFF read DTC; 1A 80 ident. */

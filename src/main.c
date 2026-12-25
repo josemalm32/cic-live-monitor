@@ -26,14 +26,14 @@ static uint32_t closed_ms,page_ms,paint_ms,frame_ms;
 static unsigned sent_page;
 static struct {uint32_t since;unsigned frames,drew,ms,most,kpx;} perf;
 static N57Screens screens;              /* pages and lists of the user; all zero = the usual ones */
-#define PAGES (N57_USER_LISTS+2u)
+#define PAGES (N57_USER_LISTS+1u)
 /* BMW pages in the order of the menu: the lists of the user take the place of the three with values. */
 static unsigned menu(unsigned out[PAGES])
 {
  unsigned i,n=0;
  if(screens.lists)for(i=0;i<screens.lists;i++)out[n++]=N57_USER_LIST+i;
  else {out[n++]=N57_DRIVE;out[n++]=N57_ENGINE;out[n++]=N57_DPF;}
- out[n++]=N57_DIAG_PAGE;out[n++]=N57_SETTINGS;return n;
+ out[n++]=N57_SETTINGS;return n;
 }
 
 /* ---- engine ---- */
@@ -119,7 +119,7 @@ static void show_list(void)
  if(cfw_hmi_features() & CICFW_HOST_CAP_HMI_SCREEN)
   for(i=0;i<count;i++)n57_bmw_title(&bmw,page[i],text[n++],CICFW_ROW_MAX);
  for(i=0;i<n;i++)row[i]=text[i];
- cfw_hmi_own_back(0);cfw_hmi_rows(row,n);
+ cfw_hmi_rows(row,n);
 }
 static void show_page(int always)
 {
@@ -130,7 +130,6 @@ static void show_page(int always)
  for(i=0;i<n;i++){
   row[i]=mark[i].text=painted[i].text;mark[i].kind=painted[i].kind;mark[i].checked=painted[i].checked;
  }
- cfw_hmi_own_back(painted[0].action==N57_BMW_BACK);
  if(form)cfw_hmi_form(mark,n);else cfw_hmi_rows(row,n);
 }
 /* Options menu of the page (OPTION key). */
@@ -159,7 +158,7 @@ static void open_page(unsigned page)
 static void open_graphic(void)
 {
  N57Model *m=&bmw.m;
- m->page=n57_first_page(m);m->selected=m->detail=m->fault_index=m->opened_fault=0;
+ m->page=n57_first_page(m);m->selected=m->detail=m->moved=0;
  m->history_count=m->history_head=0;
  if(m->available)while(!(m->available>>m->selected&1u))m->selected++;
  cfw_hmi_fullscreen(1);
