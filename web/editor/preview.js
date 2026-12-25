@@ -27,8 +27,15 @@ export async function openPreview() {
       for (const id of ids) if (id < 32) low |= 1 << id; else high |= 1 << (id - 32);
       live._live_engine(diesel ? 1 : 0, low, high);
     },
+    unit: (id) => string(live._live_unit(id)),
     language(l) { live._live_language(l === 'es' ? 1 : 0); },
     drive(now) { live._live_drive(now); },
+    /** Three minutes of driving on a page, so that its charts have something to show. The time it ends at. */
+    past(page, now) {
+      live._live_page(page);
+      for (let i = 0; i < 180; i++) { live._live_drive(now += 1000); live._live_draw(now); }
+      return now;
+    },
     /** Paints a page on the canvas: 0-4 the standard ones, 5 and more those of the file. */
     draw(context, page, now, force) {
       live._live_page(page);

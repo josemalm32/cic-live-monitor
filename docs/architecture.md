@@ -122,6 +122,8 @@ copy in `CFW_DATA`. One value per second of every signal is kept while the graph
 - `web/wasm/` is `ui.c`, `screens.c` and `core.c` with the pinned LVGL, built with Emscripten by `tools/build_web.py`.
   `build.json` has the hash of the sources, and a test fails when they no longer match.
 - Another test draws the same pages here and in WebAssembly and compares every pixel.
+- `web/editor/`: `state.js` holds the design and its undo history, `stage.js` the screen, `library.js` the values, `inspector.js`
+  the properties, `dialogs.js` the engine, the gallery and the way to the car, and `designs.js` lays out the ready-made pages.
 - The editor reads and writes the file in JavaScript, but only the C parser decides whether it is valid.
 - The analyzer reads the files in a Worker. Its content policy allows no connection except the map tiles.
 

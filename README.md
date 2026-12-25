@@ -73,9 +73,12 @@ the drawing code of the app. Without a file of your own, the app keeps its stand
 
 ![Page made with the editor](docs/images/own-screen.png)
 
-1. Design the pages of the graphic view, the BMW lists, or both. Choose your engine ECU to see which values it does not give.
-2. Press **Download for the USB drive** and extract the ZIP to the root of the stick.
-3. In the car, open **Settings > Import screens from USB**. **Back to the standard screens** undoes it.
+1. Choose your engine and a ready-made design, or start from a blank page. Only the values your engine gives are offered.
+2. Click a value to put it on the screen, or drag it there. Drag an element to move it and pull its edges to resize it. The BMW
+   lists and the alerts have their own tabs.
+3. Press **Take to the car**. Chrome and Edge save the design straight to the USB drive; other browsers download a ZIP to extract
+   to the root of the drive.
+4. In the car, open **Settings > Import screens from USB**. **Back to the standard screens** undoes it.
 
 The file is plain text; [its format](docs/screens.md) is documented.
 

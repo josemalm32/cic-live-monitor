@@ -2,6 +2,17 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## Screen editor - Redesign (web only)
+
+- The editor starts with the engine, by its usual name (N47, N57, N54...), and a gallery of ready-made pages drawn with the values
+  that engine gives.
+- Values are chosen from a list with plain names and a search, by clicking or dragging. A full page makes room by itself, and
+  elements change places when one is dragged onto another.
+- The look of an element (dial, number, bar, chart, shift lights) can be changed afterwards. Colours, scale and colour zones start
+  from usable values.
+- **Take to the car** checks the design, saves it straight to the USB drive in Chrome and Edge, and shows the steps in the car.
+- The file format is the same: designs made before open as they were.
+
 ## 0.9.1 - Without fault codes
 
 - The Diagnostics page and the fault code list are gone, in both views and in the screen editor. BMW Diagnostics reads the fault

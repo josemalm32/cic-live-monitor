@@ -6,69 +6,66 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>BMW CIC Live Monitor</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="analyzer/analyzer.css">
 <link rel="stylesheet" href="editor/editor.css">
 <script type="module" src="editor/main.js"></script>
 </head>
 <body>
-<header>
-  <div>
-    <p class="product">BMW CIC Live Monitor</p>
-    <h1 data-i18n="title"></h1>
+<header id="top">
+  <div class="brand"><a href="./">Live Monitor</a><h1 data-i18n="title"></h1></div>
+  <button type="button" id="car" data-i18n-label="changeCar" data-icon="car"><span id="car-name"></span></button>
+  <div class="tools">
+    <button type="button" id="undo" class="quiet" data-i18n-label="undo" data-icon="undo"></button>
+    <button type="button" id="redo" class="quiet" data-i18n-label="redo" data-icon="redo"></button>
   </div>
-  <nav class="row">
-    <a href="./" data-i18n="home"></a>
+  <div class="links">
+    <button type="button" id="restart" class="quiet" data-i18n="restart"></button>
+    <label class="quiet button"><span data-i18n="openFile"></span><input type="file" id="file" accept=".txt,text/plain"></label>
     <a href="analyzer.html" data-i18n="analyzer"></a>
-    <button type="button" id="language"></button>
-  </nav>
+    <button type="button" id="language" class="quiet" data-i18n="language"></button>
+  </div>
+  <button type="button" id="to-car" class="primary" data-icon="usb"><span data-i18n="toCar"></span></button>
 </header>
 
 <main>
-  <section>
-    <p data-i18n="intro"></p>
-    <div class="row">
-      <label class="button"><span data-i18n="open"></span><input type="file" id="file" accept=".txt,text/plain"></label>
-      <select id="template" data-i18n-label="template"></select>
-      <button type="button" id="undo" data-i18n="undo"></button>
-      <button type="button" id="redo" data-i18n="redo"></button>
-      <button type="button" id="download" class="primary" data-i18n="download"></button>
+  <div id="bar">
+    <div id="modes" class="segments" role="group" data-i18n-label="modes">
+      <button type="button" data-mode="pages" data-i18n="m_pages"></button>
+      <button type="button" data-mode="lists" data-i18n="m_lists"></button>
+      <button type="button" data-mode="alerts" data-i18n="m_alerts"></button>
     </div>
-    <p id="message" role="status"></p>
-  </section>
-
-  <div id="editor">
-    <section id="outline">
-      <div class="head"><h2 data-i18n="pages"></h2></div>
-      <div id="page-list"></div>
-      <div class="row">
-        <button type="button" id="add-page" data-i18n="addPage"></button>
-        <select id="add-stock" data-i18n-label="stockPage"></select>
-      </div>
-      <p class="note" data-i18n="always"></p>
-      <div class="head"><h2 data-i18n="lists"></h2></div>
-      <div id="list-list"></div>
-      <button type="button" id="add-list" data-i18n="addList"></button>
-      <div class="head"><h2 data-i18n="alerts"></h2></div>
-      <div id="alerts"></div>
-      <p class="note" data-i18n="alertNote"></p>
-    </section>
-
-    <section id="stage">
-      <div class="head">
-        <label><span data-i18n="engine"></span> <select id="engine"></select></label>
-        <label><span data-i18n="screen"></span> <select id="screen">
-          <option value="1280" data-i18n="wide"></option><option value="800" data-i18n="narrow"></option></select></label>
-        <button type="button" id="play"></button>
-      </div>
-      <div id="view"><canvas id="canvas" width="1280" height="480"></canvas><div id="grid"></div></div>
-      <div id="list-view"></div>
-      <div class="row" id="add-widgets"><span data-i18n="add"></span></div>
-      <p class="note" id="help" data-i18n="help"></p>
-      <p class="note" id="missing"></p>
-    </section>
-
-    <section id="properties"></section>
+    <p id="about" class="note"></p>
   </div>
+
+  <aside id="library">
+    <h2 data-i18n="data"></h2>
+    <p id="hint" class="note" aria-live="polite"></p>
+    <label class="search" data-icon="search"><input type="search" id="search" data-i18n-label="search" autocomplete="off"></label>
+    <div id="values"></div>
+    <div id="extras"></div>
+  </aside>
+
+  <div id="stage">
+    <div id="view-tools">
+      <div id="sizes" class="segments" role="group" data-i18n-label="screen">
+        <button type="button" data-width="1280" data-i18n="wide"></button>
+        <button type="button" data-width="800" data-i18n="narrow"></button>
+      </div>
+      <button type="button" id="play" class="quiet"></button>
+    </div>
+    <div id="frame">
+      <div id="screen"><canvas id="canvas" width="1280" height="480" role="img" data-i18n-label="canvas"></canvas><div id="grid"></div><div id="tabs"></div></div>
+      <div id="bmw"></div>
+      <div id="blank" hidden></div>
+    </div>
+    <div id="alerts"></div>
+    <nav id="strip"></nav>
+  </div>
+
+  <aside id="inspector"></aside>
 </main>
+
+<p id="fatal" hidden></p>
+<p id="toast" role="status" hidden></p>
+<dialog id="dialog"></dialog>
 </body>
 </html>
