@@ -95,7 +95,7 @@ def main():
     p.add_argument('--check',action='store_true')
     p.add_argument('--sdk',default=os.environ.get('CFW_SDK',ROOT.parent/'cic-plugin-framework/out/sdk'))
     args=p.parse_args()
-    if args.check:sys.exit(check())
+    if args.check:sys.exit(check() or 0)
     build(args.sdk)
 
 if __name__=='__main__':main()
