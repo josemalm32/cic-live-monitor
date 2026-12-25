@@ -1,6 +1,7 @@
 /* Display only. Preserve wire values, numeric fields, units and unknown PRG text. */
 #include <string.h>
 static const struct {const char *es,*en;} translations[]={
+    {"Volver a las pantallas de serie","Back to the standard screens"}, /* before "Volver" */
 #ifdef N57_BMW_LIST_TEXT /* menu entry and BMW lists */
     {"Averias de este motor: usa BMW Diagnostics","Faults of this engine: use BMW Diagnostics"},
     {"Este motor no da estos valores","This engine does not provide these values"},
@@ -71,6 +72,24 @@ static const struct {const char *es,*en;} translations[]={
     {"Valvula demasiado abierta","Valve too far open"},
     {"Presion antes de admision","Pre-intake pressure"},
     {"Exportar registros a USB","Export logs to USB"},
+    {"Importar pantallas del USB","Import screens from USB"},
+    {"no hay CFW_DATA/n57-monitor/screens.txt","no CFW_DATA/n57-monitor/screens.txt"},
+    {"no es un fichero de pantallas","not a screens file"},
+    {"pantallas importadas","screens imported"},
+    {"pantallas de serie","standard screens"},
+    {"no se pudo guardar","could not save"},
+    {"fichero demasiado grande","file too large"},
+    {"palabra desconocida","unknown word"},
+    {"valor desconocido","unknown value"},
+    {"numero incorrecto","wrong number"},
+    {"fuera de la pantalla","outside the screen"},
+    {"encima de otro elemento","on top of another item"},
+    {"escala incorrecta","wrong scale"},
+    {"demasiados elementos","too many items"},
+    {"titulo incorrecto","wrong title"},
+    {"falta contenido","something is missing"},
+    {"linea fuera de lugar","line in the wrong place"},
+    {"linea","line"},
     {"HSFZ rechazo la peticion","HSFZ rejected request"},
     {"Sin tabla de condiciones","No freeze frame table"},
     {"AVISO PERSONAL / aceite","CUSTOM WARNING / oil"},

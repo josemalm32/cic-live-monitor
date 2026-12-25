@@ -13,8 +13,13 @@ int n57_client_packet(N57Model *m,N57Client *c,const char *packet,size_t bytes)
    int first=!m->available && mask;
    snprintf(m->identity,sizeof m->identity,"%.95s",packet+10+offset);
    m->live_only=live_only;
-   if(first && m->page==N57_DIAG_PAGE)m->page=(mask & N57_DRIVE_MASK)?N57_DRIVE:N57_ENGINE;
+   {int start=first && m->page==N57_DIAG_PAGE;
+   if(start)m->page=N57_SETTINGS; /* always visible */
    n57_available(m,(N57Mask)mask);
+   if(start){
+    m->page=n57_first_page(m);m->selected=0;
+    if(m->page!=N57_DIAG_PAGE && m->available)while(!(m->available>>m->selected&1u))m->selected++;
+   }}
    return first;
   }
  }

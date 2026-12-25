@@ -22,7 +22,7 @@ import zlib
 ROOT=Path(__file__).resolve().parents[1]
 LOCK=json.loads((ROOT/'dependencies.lock.json').read_text())
 sys.path.insert(0,str(ROOT/'tools'))
-SOURCES=['main','link','car','collector','storage','profile','transport','control','client','bmw','core','ui']
+SOURCES=['main','link','car','collector','storage','profile','transport','control','client','bmw','core','place','screens','ui']
 
 def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -101,7 +101,7 @@ def host_test(sdk):
     out=ROOT/'out/host';out.mkdir(parents=True,exist_ok=True)
     binary=out/('test_ui.exe' if os.name=='nt' else 'test_ui')
     subprocess.run(['gcc','-std=gnu99','-Os','-Wall','-Wextra','-DLV_CONF_INCLUDE_SIMPLE','-Iinclude','-isystem',str(sdk/'include'),
-                    'src/ui.c','src/core.c','src/profile.c','tests/test_ui.c','tests/fake_cfw.c',
+                    'src/ui.c','src/core.c','src/screens.c','src/profile.c','tests/test_ui.c','tests/fake_cfw.c',
                     *lvgl_link(out,sdk),'-lm',*([] if os.name=='nt' else ['-lpthread']),'-o',str(binary)],cwd=ROOT,check=True)
     (ROOT/'out/preview').mkdir(parents=True,exist_ok=True)
     runs=[subprocess.Popen([str(binary),w],cwd=ROOT) for w in ('1280','800')]

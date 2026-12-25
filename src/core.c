@@ -1,4 +1,4 @@
-#include "n57/core.h"
+#include "n57/screens.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,17 +135,42 @@ void n57_demo(N57Model *m,uint32_t now)
 }
 
 #endif
+/* Pages with values: everything but Diagnosis and Settings. */
+#define LIVE(page) ((page)!=N57_DIAG_PAGE && (page)!=N57_SETTINGS)
+static const N57UserPage *user_page(const N57Model *m,unsigned page)
+{
+ return m->screens && page>=N57_PAGES && page-N57_PAGES<m->screens->pages?&m->screens->page[page-N57_PAGES]:NULL;
+}
+unsigned n57_page_order(const N57Model *m,unsigned out[N57_TABS])
+{
+ unsigned i,n=0;
+ if(m->screens && m->screens->pages)
+  for(i=0;i<m->screens->pages;i++)out[n++]=m->screens->page[i].stock?m->screens->page[i].page:N57_PAGES+i;
+ else for(i=0;i<N57_DIAG_PAGE;i++)out[n++]=i;
+ out[n++]=N57_DIAG_PAGE;out[n++]=N57_SETTINGS;return n;
+}
+unsigned n57_first_page(const N57Model *m)
+{
+ unsigned order[N57_TABS],i=0;
+ if(!m->screens || !m->screens->pages)return !m->available || n57_visible(m,N57_DRIVE)?N57_DRIVE:n57_visible(m,N57_ENGINE)?N57_ENGINE:N57_DIAG_PAGE;
+ n57_page_order(m,order);
+ if(m->available)while(!n57_visible(m,order[i]))i++;
+ return order[i];
+}
 #define HAS(id) (mask & N57_BIT(id))
 unsigned n57_setting_visible(const N57Model *m,unsigned index)
 {
  static const unsigned alert[]={N57_COOLANT,N57_OIL,N57_BOOST};
- if(index==7 || index==8)return 1;
+ if(index>=7 && index<=9)return 1;
+ if(index==10)return m->screens && (m->screens->pages || m->screens->lists);
  if(index==0)return !!(m->available & N57_BIT(N57_POWER));
  return index<4 || (index<7 && (m->available & N57_BIT(alert[index-4])));
 }
 unsigned n57_visible(const N57Model *m,unsigned page)
 {
  N57Mask mask=m->available;
+ if(page>=N57_USER_LIST)return 1;
+ if(page>=N57_PAGES)return mask && user_page(m,page);
  if(page==N57_DPF)return !!(mask & (N57_FILTER_MASK|N57_PETROL_MASK));
  if(page==N57_ENGINE)return !!(mask & N57_ENGINE_MASK);
  if(page==N57_DRIVE)return !!(mask & N57_DRIVE_MASK);
@@ -162,7 +187,7 @@ void n57_available(N57Model *m,N57Mask mask)
  if(!n57_visible(m,m->page))m->page=N57_DIAG_PAGE;
  m->selected=m->page==N57_SETTINGS && !n57_setting_visible(m,0);
  if(!mask)return;
- if(m->page<N57_DIAG_PAGE)while(!HAS(m->selected))m->selected++;
+ if(LIVE(m->page))while(!HAS(m->selected))m->selected++;
  for(i=0;i<3;i++)if(!HAS(m->favorites[i])){
   for(j=0;j<N57_SIGNALS;j++)if(HAS(j) && (!i || j!=m->favorites[0]) && (i<2 || j!=m->favorites[1]))break;
   if(j==N57_SIGNALS)for(j=0;!HAS(j);j++){}
@@ -198,6 +223,8 @@ int n57_key(N57Model *m,unsigned key,unsigned steps,unsigned pressed)
    else if(m->selected==0)m->units_cv=!m->units_cv;
    else if(m->selected==1)return N57_CMD_LOG;
    else if(m->selected==2)return N57_CMD_EXPORT;
+   else if(m->selected==9)return N57_CMD_IMPORT;
+   else if(m->selected==10)return N57_CMD_STOCK;
    else if(m->selected==3){memset(m->peak_valid,0,sizeof m->peak_valid);}
    return N57_CMD_NONE;
   }
@@ -223,12 +250,15 @@ int n57_key(N57Model *m,unsigned key,unsigned steps,unsigned pressed)
   else m->favorite_slot=(m->favorite_slot+2u)%3u;
   m->history_count=0; m->history_head=0;
  } else if(key==13 || key==14 || key==11 || key==12) {
+  unsigned order[N57_TABS],at=0;
+  count=n57_page_order(m,order);
+  while(at<count-1u && order[at]!=m->page)at++;
   while(steps--){
-   do {m->page=(m->page+((key==13 || key==12)?1u:N57_PAGES-1u))%N57_PAGES;}
+   do {at=(at+((key==13 || key==12)?1u:count-1u))%count;m->page=order[at];}
    while(!n57_visible(m,m->page));
   }
   m->selected=m->page==N57_SETTINGS && !n57_setting_visible(m,0);m->detail=0;
-  if(m->page<N57_DIAG_PAGE && m->available)while(!(m->available>>m->selected&1u))m->selected++;
+  if(LIVE(m->page) && m->available)while(!(m->available>>m->selected&1u))m->selected++;
  }
  return N57_CMD_NONE;
 }
@@ -253,7 +283,22 @@ unsigned n57_page_signals(const N57Model *m,unsigned page,unsigned ids[N57_PAGE_
   N57_CORR1,N57_CORR2,N57_CORR3,N57_CORR4,N57_CORR5,N57_CORR6};
  static const unsigned dpf[]={N57_REGEN,N57_SOOT,N57_ASH,N57_DPF_DIFF,N57_EGT,N57_EGT_DPF,N57_REGEN_DISTANCE,
   N57_IGNITION,N57_LAMBDA1,N57_LAMBDA2,N57_THROTTLE,N57_WASTEGATE,N57_FUEL_LOW};
- const unsigned *list;unsigned i,count;
+ const unsigned *list;unsigned i,count;const N57UserPage *p=user_page(m,page);
+ if(page>=N57_USER_LIST){
+  const N57UserList *l;
+  if(!m->screens || page-N57_USER_LIST>=m->screens->lists)return 0;
+  l=&m->screens->list[page-N57_USER_LIST];
+  for(i=0;i<l->count;i++)ids[i]=l->signal[i];
+  return l->count;
+ }
+ if(p){
+  N57Mask seen=0;unsigned k;
+  for(count=i=0;i<p->count;i++)for(k=0;k<p->widget[i].count;k++){
+   unsigned id=p->widget[i].signal[k];
+   if(!(seen & N57_BIT(id)) && count<N57_PAGE_SLOTS){seen|=N57_BIT(id);ids[count++]=id;}
+  }
+  return count;
+ }
  switch(page){
  case N57_DRIVE:return n57_drive_signals(m,ids);
  case N57_ENGINE:list=engine;count=sizeof engine/sizeof *engine;break;

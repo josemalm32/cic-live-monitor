@@ -34,7 +34,14 @@ class CoreTests(unittest.TestCase):
         exe=ROOT/'out/host/test_main.exe'
         exe.parent.mkdir(parents=True,exist_ok=True)
         subprocess.run(['gcc','-std=gnu99','-Wall','-Wextra','-Werror','-Iinclude',*CFW,'tests/test_main.c','src/main.c',
-                        'src/link.c','src/storage.c','src/bmw.c','src/client.c','src/control.c','src/core.c',
+                        'src/link.c','src/place.c','src/screens.c','src/storage.c','src/bmw.c','src/client.c','src/control.c','src/core.c',
+                        '-lm','-o',str(exe)],cwd=ROOT,check=True)
+        subprocess.run([str(exe)],cwd=ROOT,check=True)
+
+    def test_place(self):
+        exe=ROOT/'out/host/test_place.exe'
+        exe.parent.mkdir(parents=True,exist_ok=True)
+        subprocess.run(['gcc','-std=c99','-Wall','-Wextra','-Werror','-Iinclude','tests/test_place.c','src/place.c',
                         '-lm','-o',str(exe)],cwd=ROOT,check=True)
         subprocess.run([str(exe)],cwd=ROOT,check=True)
 
@@ -54,7 +61,7 @@ class CoreTests(unittest.TestCase):
         exe = out / ('test_profile_storage.exe' if os.name == 'nt' else 'test_profile_storage')
         subprocess.run(['gcc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-Iinclude', *CFW,
                         'tests/test_profile_storage.c', 'tests/fake_cfw.c', 'src/core.c', 'src/profile.c',
-                        'src/storage.c', '-lm', '-o', str(exe)],cwd=ROOT,check=True)
+                        'src/screens.c', 'src/storage.c', '-lm', '-o', str(exe)],cwd=ROOT,check=True)
         subprocess.run([str(exe)],cwd=ROOT,check=True)
 
     def test_freeze_navigation_and_request_guard(self):

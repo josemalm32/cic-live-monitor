@@ -15,13 +15,21 @@ int cfw_job(CfwJobFn w,CfwJobFn d,void *a){(void)a;work=w;done=d;++jobs;return 0
 int cfw_job_cancelled(void){return 0;}
 void n57_collect(void *a){(void)a;}
 static char settings[256];static unsigned saves;
-long cfw_file_size(int w,const char *n){(void)w;(void)n;return -1;}
+static char file[2][512]; /* screens.txt: in the CIC, on the USB drive */
+static int screens_file(int w,const char *n){assert(w==CFW_DATA || w==CFW_USB);return !strcmp(n,"screens.txt");}
+long cfw_file_size(int w,const char *n){return screens_file(w,n) && file[w==CFW_USB][0]?(long)strlen(file[w==CFW_USB]):-1;}
 long cfw_file_read(int w,const char *n,uint32_t o,void *b,uint32_t s)
-{(void)w;(void)n;(void)o;if(!settings[0])return -1;strncpy(b,settings,s);return (long)strlen(settings);}
+{
+ if(screens_file(w,n)){const char *f=file[w==CFW_USB];assert(!o && s>N57_SCREENS_BYTES);if(!*f)return -1;strcpy(b,f);return (long)strlen(f);}
+ if(!settings[0])return -1;
+ strncpy(b,settings,s);return (long)strlen(settings);}
 int cfw_file_write(int w,const char *n,const void *b,uint32_t s)
-{assert(w==CFW_DATA && !strcmp(n,"settings.ini"));memcpy(settings,b,s);settings[s]=0;++saves;return 0;}
+{
+ assert(w==CFW_DATA);
+ if(screens_file(w,n)){memcpy(file[0],b,s);file[0][s]=0;return 0;}
+ assert(!strcmp(n,"settings.ini"));memcpy(settings,b,s);settings[s]=0;++saves;return 0;}
 int cfw_file_append(int w,const char *n,const void *b,uint32_t s){(void)w;(void)n;(void)b;(void)s;return -1;}
-int cfw_file_remove(int w,const char *n){(void)w;(void)n;return -1;}
+int cfw_file_remove(int w,const char *n){assert(w==CFW_DATA && screens_file(w,n));file[0][0]=0;return 0;}
 static char row[32][64],title[64];static unsigned rows,sent,marked,own_back,screens,sets,checked;static int full=-1;
 static uint32_t features;
 uint32_t cfw_hmi_features(void){return features;}
@@ -46,6 +54,7 @@ static void run(unsigned ms)
  while(ms>=20){now+=20;ms-=20;a->tick(20);while(n57_link_recv(N57_TO_COLLECTOR,p))strcpy(asked,p);}
 }
 static void end_job(void){assert(!n57_collect_wanted());done(0);}
+static int at(const char *t){unsigned i;for(i=0;i<rows;i++)if(!strcmp(row[i],t))return (int)i;return -1;}
 static int press(unsigned k){CicFwKeyEventV1 e;e.struct_size=sizeof e;e.key=k;e.steps=1;e.pressed=1;return a->key(&e);}
 int main(void)
 {
@@ -84,7 +93,41 @@ int main(void)
  assert(press(8)==1 && full==1);press(2);assert(full==1);press(2);assert(full==0); /* detail, then out */
  a->visible(0);a->hmi(CFW_HMI_LIST);n=drawn;run(20100);assert(drawn==n && !n57_collect_wanted());
  end_job();assert(jobs==2);
- a->select(0);a->visible(1);assert(jobs==3);a->stop();assert(!n57_collect_wanted());
+ a->select(0);a->visible(1);assert(jobs==3);a->visible(0);a->hmi(CFW_HMI_LIST);
+ /* Screens of the user. */
+ n57_link_send(N57_TO_VIEW,"N57/1 CAP fffff 0 0 DDE / test");n57_link_send(N57_TO_VIEW,"N57/1 LOGSTATE 1 0");run(40);
+ a->select(5);assert(!strcmp(title,"Settings"));
+ {
+  static const char *none="   no CFW_DATA/n57-monitor/screens.txt",*in="Import screens from USB",*out="Back to the standard screens";
+  assert(at(in)>=0 && at(out)<0);a->select(at(in));assert(at(none)==at(in)+1);
+  strcpy(file[1],"LIVESCREENS 1\npage \"Track\"\nnumber speed 0 0 2 1\n");
+  a->select(at(in));assert(at("   line 3, unknown value")>=0 && !file[0][0] && at(out)<0);
+  strcpy(file[1],"LIVESCREENS 1\nalert oil 120\npage \"Track\"\ngauge rpm 0 0 4 5\nnumber coolant 4 0 2 2\nstock engine\nlist \"Mine\"\nvalue oil\nvalue lambda1\n");
+  n=saves;a->select(at(in));assert(at("   screens imported")>=0 && !strcmp(file[0],file[1]) && at(out)>=0 && saves==n+1);
+  assert(strstr(settings,"limits 0.00 120.00"));
+  strcpy(file[1],"broken");a->select(at(in));assert(at("   line 1, not a screens file")>=0 && !strncmp(file[0],"LIVESCREENS",11) && at(out)>=0);
+  a->hmi(CFW_HMI_LIST);assert(rows==4 && !strcmp(row[1],"Mine") && !strcmp(row[2],"Fault codes") && !strcmp(row[3],"Settings"));
+  a->select(1);assert(!strcmp(title,"Mine") && !strcmp(row[0],"Oil: --") && !strcmp(row[1],"Lambda bank 1: --"));
+  run(320);assert(!strcmp(asked,"N57/1 PAGE 1 4 0"));a->hmi(CFW_HMI_LIST);
+  a->select(0);a->visible(1);run(320);
+  assert(seen.page==N57_PAGES && !strcmp(asked,"N57/1 PAGE 1 7 0")); /* rpm, coolant and the oil alert */
+  press(12);run(40);assert(seen.page==N57_ENGINE);press(12);run(40);assert(seen.page==N57_DIAG_PAGE);
+  press(11);press(11);run(40);assert(seen.page==N57_PAGES);press(11);run(40);assert(seen.page==N57_SETTINGS);
+  a->visible(0);a->hmi(CFW_HMI_LIST);
+  /* Position and speed go to the collector while the log runs. */
+  {static const unsigned char where[]={0,9,0,'1',0,'2',0,',',0,'-',0,'3',0,0},fast[]={0,9,0,'8',0,'7',0,0},no[]={0,9,0,'0',0,',',0,'0',0,0};
+   char p[N57_WIRE_MAX];
+   while(n57_link_recv(N57_TO_COLLECTOR,p)){}
+   a->data(230,no,sizeof no);assert(!n57_link_recv(N57_TO_COLLECTOR,p));
+   a->data(230,where,sizeof where);assert(n57_link_recv(N57_TO_COLLECTOR,p) && !strcmp(p,"N57/1 POS 12 -3"));
+   a->data(231,fast,sizeof fast);assert(n57_link_recv(N57_TO_COLLECTOR,p) && !strcmp(p,"N57/1 SPEED 87"));
+   a->data(238,fast,sizeof fast);assert(!n57_link_recv(N57_TO_COLLECTOR,p));}
+  /* The next start of the app takes the copy of the CIC, and the usual screens come back on request. */
+  a->stop();end_job();assert(!a->start() && rows==4);
+  a->select(3);assert(at("Identifying ECU")>=0);a->select(at(out));assert(!file[0][0] && at("   standard screens")>=0 && at(out)<0);
+  a->hmi(CFW_HMI_LIST);assert(rows==6 && !strcmp(row[1],"Driving"));
+ }
+ a->stop();assert(!n57_collect_wanted());
  (void)work;
  puts("main: list, BMW pages, covered page, session kept and restarted, settings, graphic view OK");return 0;
 }

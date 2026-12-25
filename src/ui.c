@@ -222,26 +222,59 @@ static void meter(N57Ui *u,const N57Model *m,unsigned index,unsigned signal,int 
  if(signal!=N57_RPM && signal!=N57_BOOST)caps(l);
  lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);}
 }
+static void set_text(lv_obj_t *o,const char *s){char text[192];s=display_text(s,spanish,text,sizeof text);if(strcmp(lv_label_get_text(o),s))lv_label_set_text(o,s);}
+static void set_color(lv_obj_t *o,unsigned rgb)
+{lv_color_t c=lv_color_hex(rgb);if(lv_obj_get_style_text_color(o,0).full!=c.full)lv_obj_set_style_text_color(o,c,0);}
+/* A valid value as text; plain: without the unit. */
+static void value_text(const N57Model *m,unsigned i,int plain,char b[128])
+{
+ double value=n57_display_value(m,i);
+ int two=i==N57_BOOST || (i>=N57_CORR1 && i<=N57_CORR6) || i==N57_LAMBDA1 || i==N57_LAMBDA2 || i==N57_FUEL_LOW;
+ if(i==N57_REGEN)snprintf(b,128,"%s",value>=0.5?(spanish?"Activa":"Active"):(spanish?"Inactiva":"Inactive"));
+ else if(plain)snprintf(b,128,two?"%.2f":i==N57_IGNITION?"%.1f":"%.0f",value);
+ else snprintf(b,128,two?"%.2f %s":i==N57_IGNITION?"%.1f %s":"%.0f %s",value,!spanish && i==N57_POWER && m->units_cv?"PS":
+               !spanish && !strcmp(n57_display_unit(m,i),"mg/ciclo")?"mg/cycle":n57_display_unit(m,i));
+}
+/* The largest font up to the given one that fits. Unchanged: no repaint, no refit. */
+static void put_value(lv_obj_t *o,const lv_font_t *font,const char *b)
+{
+ static const lv_font_t *const smaller[]={&lv_font_montserrat_40,&lv_font_montserrat_28,&lv_font_montserrat_20,&lv_font_montserrat_14};
+ lv_point_t size;unsigned f;
+ if(!strcmp(lv_label_get_text(o),b))return;
+ lv_label_set_text(o,b);
+ for(f=0;;f++){
+  lv_txt_get_size(&size,b,font,0,0,LV_COORD_MAX,LV_TEXT_FLAG_NONE);
+  if(size.x<=lv_obj_get_width(o) || f==4)break;
+  if(smaller[f]->line_height<font->line_height)font=smaller[f];
+ }
+ if(lv_obj_get_style_text_font(o,0)!=font)lv_obj_set_style_text_font(o,font,0);
+}
+#include "screens_ui.h"
 static void build_page(N57Ui *u,const N57Model *m)
 {
- int w=u->width,h=u->height,top=8,bottom=h-50;unsigned i,tabs=0,tab=0;
+ int w=u->width,h=u->height,top=8,bottom=h-50;unsigned i,tabs=0,tab=0,order[N57_TABS],count=n57_page_order(m,order);
  lv_obj_clean(u->screen);memset(u->values,0,sizeof u->values);memset(u->gauge,0,sizeof u->gauge);
  memset(u->needle,0,sizeof u->needle);
  memset(u->value_fonts,0,sizeof u->value_fonts);memset(u->bars,0,sizeof u->bars);
  memset(u->seg,0,sizeof u->seg);u->seg_count=u->seg_lit=0;
+ u->user=NULL;memset(u->widget,0,sizeof u->widget);
  memset(u->series,0,sizeof u->series);u->chart=NULL;u->fps=NULL;u->detail=NULL;u->page=m->page;u->detail_id=m->detail;
  /* No header: the whole screen above the tabs is data. Identity lives on the Diagnosis page. */
- for(i=0;i<N57_PAGES;i++)tabs+=n57_visible(m,i);
- for(i=0;i<N57_PAGES;i++)if(n57_visible(m,i)){
+ for(i=0;i<count;i++)tabs+=n57_visible(m,order[i]);
+ for(i=0;i<count;i++)if(n57_visible(m,order[i])){
+  unsigned page=order[i];
   int x=(int)tab++*w/(int)tabs;lv_obj_t *p=panel(u->screen,x+3,h-43,w/(int)tabs-6,39);
-  lv_obj_set_style_bg_color(p,lv_color_hex(m->page==i?SELECT:BG),0);
-  if(m->page!=i)lv_obj_set_style_border_width(p,0,0);
-  {lv_obj_t *t=caps(label(p,page_name(m,i),2,10,w/(int)tabs-10,&lv_font_montserrat_14,m->page==i?TEXT:MUTED));
+  lv_obj_set_style_bg_color(p,lv_color_hex(m->page==page?SELECT:BG),0);
+  if(m->page!=page)lv_obj_set_style_border_width(p,0,0);
+  {lv_obj_t *t=caps(page>=N57_PAGES?
+    raw_label(p,m->screens->page[page-N57_PAGES].title,2,10,w/(int)tabs-10,&lv_font_montserrat_14,m->page==page?TEXT:MUTED):
+    label(p,page_name(m,page),2,10,w/(int)tabs-10,&lv_font_montserrat_14,m->page==page?TEXT:MUTED));
    lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_CENTER,0);}
-  if(m->page==i){bar(p,0,36,w/(int)tabs-6,3,HOT);lv_obj_set_style_radius(lv_obj_get_child(p,-1),0,0);}
+  if(m->page==page){bar(p,0,36,w/(int)tabs-6,3,HOT);lv_obj_set_style_radius(lv_obj_get_child(p,-1),0,0);}
  }
 
- if(m->page==N57_DRIVE){
+ if(m->page>=N57_PAGES)user_build(u,m,top,bottom);
+ else if(m->page==N57_DRIVE){
   unsigned ids[N57_DRIVE_SLOTS],count=n57_drive_signals(m,ids);
   if(count)drive_layout(u,m,ids,count,top,bottom);
  }else if(m->page<=N57_DPF){
@@ -310,7 +343,9 @@ static void build_page(N57Ui *u,const N57Model *m)
    }
   }
  }else {
-  const char *items[N57_SETTINGS_ITEMS];static const char *layouts[]={"Presentacion: relojes","Presentacion: digital","Presentacion: barras","Presentacion: minima"};char limits[3][96];items[0]=m->units_cv?"Potencia: CV":"Potencia: kW";
+  const char *items[N57_SETTINGS_ITEMS];static const char *layouts[]={"Presentacion: relojes","Presentacion: digital","Presentacion: barras","Presentacion: minima"};char limits[3][96],import[128];items[0]=m->units_cv?"Potencia: CV":"Potencia: kW";
+  snprintf(import,sizeof import,"%s%s%s","Importar pantallas del USB",m->screens_note[0]?": ":"",m->screens_note);
+  items[9]=import;items[10]="Volver a las pantallas de serie";
   items[8]=layouts[m->layout%N57_LAYOUTS];
   items[7]=m->secondary?(spanish?"Centralita secundaria (13)":"Secondary ECU (13)"):(spanish?"Centralita principal (12)":"Primary ECU (12)");
   items[1]=m->logging?"Registro CSV: activado":"Registro CSV: desactivado";
@@ -323,7 +358,7 @@ static void build_page(N57Ui *u,const N57Model *m)
   }
   tab=0;
   for(i=0;i<N57_SETTINGS_ITEMS;i++)if(n57_setting_visible(m,i)){
-   /* nine rows must fit between header and tabs */
+   /* eleven rows must fit between header and tabs */
    int row=(bottom-top)/(int)N57_SETTINGS_ITEMS;
    lv_obj_t *p=panel(u->screen,24,top+(int)tab++*row,w-48,row-3);
    lv_obj_set_style_bg_color(p,lv_color_hex(m->selected==i?SELECT:PANEL),0);
@@ -365,6 +400,7 @@ static unsigned long build_key(const N57Model *m)
  unsigned long h=2166136261UL;unsigned i;
  h=mix(h,&m->live_only,sizeof m->live_only);
  h=mix(h,&m->secondary,sizeof m->secondary);
+ h=mix(h,&m->screens_serial,sizeof m->screens_serial);h=mix(h,m->screens_note,strlen(m->screens_note));
  h=mix(h,&m->available,sizeof m->available);
  h=mix(h,&m->spanish,sizeof m->spanish);
  h=mix(h,&m->page,sizeof m->page);h=mix(h,&m->detail,sizeof m->detail);
@@ -385,9 +421,6 @@ static unsigned long build_key(const N57Model *m)
  }
  return h;
 }
-static void set_text(lv_obj_t *o,const char *s){char text[192];s=display_text(s,spanish,text,sizeof text);if(strcmp(lv_label_get_text(o),s))lv_label_set_text(o,s);}
-static void set_color(lv_obj_t *o,unsigned rgb)
-{lv_color_t c=lv_color_hex(rgb);if(lv_obj_get_style_text_color(o,0).full!=c.full)lv_obj_set_style_text_color(o,c,0);}
 int n57_ui_init(N57Ui *u,int w,int h)
 {
  memset(u,0,sizeof *u);if(w<640 || h<400 || w>2048 || h>1024)return -1;
@@ -425,27 +458,13 @@ void n57_ui_update(N57Ui *u,const N57Model *m,uint32_t now)
  }
  for(i=0;i<N57_SIGNALS;i++)if(u->values[i]){
   if(n57_valid(m,i,now)){
-   double value=n57_display_value(m,i);
-   if(u->gauge[0] && (i==N57_RPM || i==N57_BOOST))
-    snprintf(b,sizeof b,i==N57_RPM?"%.0f":"%.2f",value);
-   else if(i==N57_REGEN)snprintf(b,sizeof b,"%s",value>=0.5?(spanish?"Activa":"Active"):(spanish?"Inactiva":"Inactive"));
-   else snprintf(b,sizeof b,(i==N57_BOOST || (i>=N57_CORR1 && i<=N57_CORR6) || i==N57_LAMBDA1 || i==N57_LAMBDA2 || i==N57_FUEL_LOW)?"%.2f %s":
-                 i==N57_IGNITION?"%.1f %s":"%.0f %s",value,!spanish && i==N57_POWER && m->units_cv?"PS":!spanish && !strcmp(n57_display_unit(m,i),"mg/ciclo")?"mg/cycle":n57_display_unit(m,i));
+   value_text(m,i,u->gauge[0] && (i==N57_RPM || i==N57_BOOST),b);
    set_color(u->values[i],i==N57_POWER?HOT:TEXT);
   }else {strcpy(b,"--");set_color(u->values[i],MUTED);}
-  if(!strcmp(lv_label_get_text(u->values[i]),b))continue; /* unchanged: no repaint, no refit */
-  lv_label_set_text(u->values[i],b);
-  {
-   const lv_font_t *font=u->value_fonts[i];lv_point_t size;unsigned f;
-   static const lv_font_t *const smaller[]={&lv_font_montserrat_40,&lv_font_montserrat_28,&lv_font_montserrat_20,&lv_font_montserrat_14};
-   for(f=0;;f++){
-    lv_txt_get_size(&size,b,font,0,0,LV_COORD_MAX,LV_TEXT_FLAG_NONE);
-    if(size.x<=lv_obj_get_width(u->values[i]) || f==4)break;
-    if(smaller[f]->line_height<font->line_height)font=smaller[f];
-   }
-   if(lv_obj_get_style_text_font(u->values[i],0)!=font)lv_obj_set_style_text_font(u->values[i],font,0);
-  }
+  put_value(u->values[i],u->value_fonts[i],b);
  }
+ user_trace(u,m,now);
+ if(u->user)user_update(u,m,now);
  for(i=0;i<N57_SIGNALS;i++)if(u->bars[i]){
   float v=n57_valid(m,i,now)?(float)n57_display_value(m,i):u->bar_min[i];
   float f=(v-u->bar_min[i])/(u->bar_max[i]-u->bar_min[i]);

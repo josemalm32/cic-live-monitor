@@ -1,4 +1,5 @@
 #include "n57/bmw.h"
+#include "n57/screens.h"
 #include <stdio.h>
 #include <string.h>
 #define N57_BMW_LIST_TEXT
@@ -18,7 +19,7 @@ static const char *const accents[][2]={
  {"Conduccion","Conducci\xc3\xb3n"},{"conexion","conexi\xc3\xb3n"},{"Conexion","Conexi\xc3\xb3n"},
  {"identificacion","identificaci\xc3\xb3n"},{"Operacion","Operaci\xc3\xb3n"},{"maximos","m\xc3\xa1ximos"},{"max","m\xc3\xa1x"},
  {"sesion","sesi\xc3\xb3n"},{"codigos","c\xc3\xb3""digos"},{"Grafica","Gr\xc3\xa1""fica"},{"grafica","gr\xc3\xa1""fica"},
- {"rechazo","rechaz\xc3\xb3"},{"peticion","petici\xc3\xb3n"},{"valida","v\xc3\xa1lida"}
+ {"rechazo","rechaz\xc3\xb3"},{"peticion","petici\xc3\xb3n"},{"valida","v\xc3\xa1lida"},{"linea","l\xc3\xadnea"},{"numero","n\xc3\xbamero"},{"titulo","t\xc3\xadtulo"}
 };
 static void cut(char *out,size_t cap,const char *s)
 {
@@ -45,6 +46,11 @@ void n57_bmw_text(const N57Bmw *b,const char *s,char *out,size_t cap)
   marked[n]=0;cut(out,cap,marked);
  }
 }
+void n57_bmw_title(const N57Bmw *b,unsigned page,char *out,size_t cap)
+{
+ if(page<N57_USER_LIST)n57_bmw_text(b,n57_bmw_page_name(b,page),out,cap);
+ else cut(out,cap,b->m.screens->list[page-N57_USER_LIST].title); /* the words of the user are not translated */
+}
 const char *n57_bmw_page_name(const N57Bmw *b,unsigned page)
 {
  switch(page){
@@ -57,8 +63,11 @@ const char *n57_bmw_page_name(const N57Bmw *b,unsigned page)
 }
 void n57_bmw_reset(N57Bmw *b)
 {
- unsigned page=b->page,spanish=b->spanish;
+ unsigned page=b->page,spanish=b->spanish,serial=b->m.screens_serial;const N57Screens *screens=b->m.screens;
+ char note[sizeof b->m.screens_note];
+ strcpy(note,b->m.screens_note);
  memset(b,0,sizeof *b);n57_init(&b->m,0);
+ b->m.screens=screens;b->m.screens_serial=serial;strcpy(b->m.screens_note,note);
  b->m.available=0;b->m.live_only=1;b->page=page;b->spanish=spanish;
 }
 void n57_bmw_open(N57Bmw *b,unsigned page)
@@ -94,7 +103,7 @@ static void values(List *l,uint32_t now)
  count=n57_page_signals(m,b->page,ids);
  for(i=0;i<count;i++){
   char line[160],value[48],most[48];unsigned id=ids[i];const char *warn="";
-  if(!(m->available & N57_BIT(id)))continue;
+  if(!(m->available & N57_BIT(id)) && (b->page<N57_USER_LIST || !m->available))continue;
   shown++;
   if(!n57_valid(m,id,now))strcpy(value,"--");
   else if(id==N57_REGEN)strcpy(value,m->sample[id].value>=0.5?"Activa":"Inactiva");
@@ -153,6 +162,9 @@ static void settings(List *l)
  put(l,1,m->logging,N57_BMW_LOG,0,"Registro CSV");
  put(l,0,0,N57_BMW_EXPORT,0,"Exportar registros a USB");
  put(l,0,0,N57_BMW_RESET,0,"Reiniciar maximos de sesion");
+ put(l,0,0,N57_BMW_IMPORT,0,"Importar pantallas del USB");
+ if(m->screens_note[0]){snprintf(line,sizeof line,"   %s",m->screens_note);put(l,0,0,N57_BMW_NONE,0,line);}
+ if(n57_setting_visible(m,10))put(l,0,0,N57_BMW_STOCK,0,"Volver a las pantallas de serie");
  put(l,0,0,N57_BMW_NONE,0,m->identity);
  put(l,0,0,N57_BMW_NONE,0,m->status);
 }

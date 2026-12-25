@@ -44,7 +44,13 @@ int main(void){
  cfw_file_write(CFW_DATA,"settings.ini","N57SETTINGS 1\nunits_cv 1\nfavorites 1 2 3\nx",42);assert(n57_settings_load(&n)<0);
  cfw_file_write(CFW_DATA,"session-00000001.csv","kept",4);              /* a log the index does not know */
  assert(n57_log_open(&log,512,2048)==0 && log.index==2 && cfw_file_size(CFW_DATA,"session-00000001.csv")==4);
+ m.place.known=m.place.speed_known=1;m.place.lat=12.5;m.place.lon=-3.25;m.place.speed=87.5;
  for(i=0;i<20;i++){n57_demo(&m,i*1000u);assert(n57_log_write(&log,&m,i*1000u)==0);}
+ {char name[32],text[600];long size; /* the position is written until it is too old */
+  sprintf(name,"session-%08u.csv",log.index);size=cfw_file_read(CFW_DATA,name,0,text,sizeof text-1);text[size]=0;assert(!strstr(text,",lat,"));
+  m.place.stamp=m.place.speed_stamp=19000;assert(!n57_log_write(&log,&m,20000));
+  sprintf(name,"session-%08u.csv",log.index);size=cfw_file_read(CFW_DATA,name,0,text,sizeof text-1);text[size]=0;
+  assert(strstr(text,"\n20000,lat,12.5000000,deg,2,1\n20000,lon,-3.2500000,deg,2,1\n20000,speed,87.5,km/h,2,1\n"));}
  assert(log.first>2 && cfw_file_size(CFW_DATA,"session-00000001.csv")<0);   /* the oldest goes first */
  assert(n57_log_error(&log,20000u,"NRC 31","2C01F30342010102")==0);
  {char name[32],text[600];const char *last="\n20000,error,NRC 31,2C01F30342010102,0,0\n";long size;unsigned k,total=0;

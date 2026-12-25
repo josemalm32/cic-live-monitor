@@ -1,5 +1,6 @@
 #include "n57/ui.h"
 #include "n57/diag.h"
+#include "n57/screens.h"
 #include <cicfw/app.h>
 #include "cicfw/lvgl.h"
 #include <assert.h>
@@ -86,6 +87,49 @@ static void engines_drive(lv_disp_t *display,N57Ui *ui){
   ++shown;
  }
  printf("driving: %u engines x %u layouts at %u\n",shown,(unsigned)N57_LAYOUTS,width);assert(shown>=80);
+}
+/* Pages of the screens file: every widget at usual and smallest sizes. */
+static void user_pages(lv_disp_t *display){
+ static const char text[]=
+  "LIVESCREENS 1\n"
+  "page \"Track\"\ngauge rpm 0 0 4 5 min=0 max=5000 z1=3500 z2=4500\ngauge boost 4 0 4 5\nnumber oil 8 0 2 2 color=ff5a5a\n"
+  "number coolant 10 0 2 2\nbar power 8 2 4 2\ntext \"My car\" 8 4 4 1\nshift rpm 0 5 12 1 max=5000\n"
+  "page \"Trace\"\nchart rpm,boost,oil 0 0 8 6\nnumber torque 8 0 4 3\nbar rail 8 3 4 3 min=0 max=2000\n"
+  "page \"Small\"\ngauge coolant 0 0 3 3\ngauge oil 3 0 3 3\nnumber iat 6 0 2 1\nbar maf 8 0 2 1\nshift rpm 6 1 3 1\ntext \"A\" 10 0 1 1\n"
+  "chart coolant 6 2 4 2\nnumber regen 0 3 2 1\nnumber power 2 3 2 1\nnumber baro 4 3 2 1\n"
+  "stock engine\n";
+ static N57Screens s;static N57Model m;static N57Ui ui;unsigned line=0,i,j,step;char name[128];int rc;
+ rc=n57_screens_parse(text,sizeof text-1,&s,&line);if(rc)printf("line %u: %s\n",line,n57_screens_error(rc));
+ assert(!rc && s.pages==4);
+ assert(!n57_ui_init(&ui,(int)width,(int)height));
+ n57_init(&m,1);strcpy(m.identity,"DDE / D73N57B0 N57");m.screens=&s;m.page=N57_PAGES;
+ for(i=0;i<150;i++){n57_demo(&m,i*1000u);n57_tick(&m,i*1000u);n57_ui_update(&ui,&m,i*1000u);}
+ for(i=0;i<3;i++){
+  m.page=N57_PAGES+i;n57_ui_update(&ui,&m,149000);lv_refr_now(display);
+  snprintf(name,sizeof name,"out/preview/user-%u-%u.ppm",i,width);image(name);
+  fits(ui.screen);
+  assert(ui.user==&s.page[i] && has_text(ui.screen,"--")==0);
+  for(j=0;j<s.page[i].count;j++)if(ui.widget[j].value){
+   lv_point_t size;lv_obj_t *o=ui.widget[j].value;
+   lv_txt_get_size(&size,lv_label_get_text(o),lv_obj_get_style_text_font(o,0),0,0,LV_COORD_MAX,LV_TEXT_FLAG_NONE);
+   assert(size.x<=lv_obj_get_width(o));
+  }
+ }
+ m.page=N57_PAGES;n57_ui_update(&ui,&m,149000);lv_refr_now(display);
+ assert(ui.widget[0].needle->opa==LV_OPA_COVER && ui.widget[6].lit);
+ sent=presents=0; /* nothing new, nothing painted */
+ for(i=0;i<20;i++){n57_ui_update(&ui,&m,149000);lv_refr_now(display);}
+ assert(!presents && !sent);
+ /* A signal of another engine: -- and no needle. */
+ m.demo=0;n57_available(&m,N57_BIT(N57_OIL));n57_ui_update(&ui,&m,900000);lv_refr_now(display);
+ assert(ui.widget[0].needle->opa==LV_OPA_TRANSP && !ui.widget[6].lit && !strcmp(lv_label_get_text(ui.widget[0].value),"--"));
+ snprintf(name,sizeof name,"out/preview/user-missing-%u.ppm",width);image(name);
+ /* The usual pages come back, also from a page of the user. */
+ for(step=0;step<3;step++){
+  m.screens=step&1?&s:NULL;m.screens_serial++;m.page=step&1?N57_PAGES+1:N57_ENGINE;
+  n57_ui_update(&ui,&m,149000);lv_refr_now(display);assert((ui.user!=NULL)==(step&1));
+ }
+ n57_ui_finish(&ui);
 }
 int main(int argc,char **argv){
  lv_disp_draw_buf_t buffer;lv_disp_drv_t drv;lv_disp_t *display;lv_color_t *draw;
@@ -224,6 +268,7 @@ int main(int argc,char **argv){
    n57_ui_finish(&fresh);
   }
  }
+ user_pages(display);
  n57_ui_finish(&ui);lv_disp_remove(display);free(pixels);
  puts("ui: real LVGL, six views, demo label, current/stale data, bounds OK");return 0;
 }

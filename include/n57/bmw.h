@@ -5,7 +5,8 @@
 #define N57_BMW_ROWS 31u
 #define N57_BMW_TEXT 64u
 enum N57BmwAction {N57_BMW_NONE,N57_BMW_BACK,N57_BMW_NEXT,N57_BMW_PREVIOUS,N57_BMW_PEAKS,N57_BMW_READ,N57_BMW_FAULT,
- N57_BMW_UNIT,N57_BMW_LOG,N57_BMW_EXPORT,N57_BMW_RESET,N57_BMW_ALERT,N57_BMW_LIMIT,N57_BMW_BANK};
+ N57_BMW_UNIT,N57_BMW_LOG,N57_BMW_EXPORT,N57_BMW_RESET,N57_BMW_ALERT,N57_BMW_LIMIT,N57_BMW_BANK,
+ N57_BMW_IMPORT,N57_BMW_STOCK};
 /* kind and checked: CICFW_ROW_* of CFW, 0 button, 1 check, 2 radio. */
 typedef struct {unsigned kind,checked,action,arg;char text[N57_BMW_TEXT];} N57BmwRow;
 typedef struct {
@@ -21,6 +22,8 @@ unsigned n57_bmw_rows(N57Bmw *,N57BmwRow rows[N57_BMW_ROWS],uint32_t now,int *fo
 int n57_bmw_select(N57Bmw *,unsigned action,unsigned arg);
 /* Translated text, with its accents in Spanish. */
 void n57_bmw_text(const N57Bmw *,const char *text,char *out,size_t cap);
+/* Title of a page or of a list of the user (N57_USER_LIST and up), ready to show. */
+void n57_bmw_title(const N57Bmw *,unsigned page,char *out,size_t cap);
 const char *n57_bmw_page_name(const N57Bmw *,unsigned page);
 N57Mask n57_bmw_needed(N57Bmw *); /* signals the page on screen reads */
 #endif

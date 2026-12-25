@@ -6,7 +6,7 @@
 #define N57_HISTORY 301
 #define N57_PAGES 6
 #define N57_LAYOUTS 4 /* Driving page: gauges, digital, bars, minimal */
-#define N57_SETTINGS_ITEMS 9
+#define N57_SETTINGS_ITEMS 11
 #define N57_WIRE_MAX 192
 enum N57Signal {
  N57_RPM, N57_COOLANT, N57_OIL, N57_MAP, N57_BARO, N57_TORQUE,
@@ -25,7 +25,9 @@ typedef unsigned long long N57Mask; /* one bit per signal: more than 32 signals 
 #define N57_FILTER_MASK N57_RANGE(N57_EGT_DPF,N57_PEDAL)
 #define N57_DRIVE_MASK (N57_RANGE(N57_RPM,N57_MAP)|N57_BIT(N57_TORQUE)|N57_BIT(N57_POWER)|N57_BIT(N57_BOOST))
 #define N57_DRIVE_SLOTS 6
-#define N57_PAGE_SLOTS 14 /* most values on one page */
+#define N57_PAGE_SLOTS 20 /* most values on one page */
+#define N57_TABS 10       /* most pages of the graphic view: 8 of the user, Diagnosis and Settings */
+#define N57_USER_LIST 32u /* page number of the first list of the user; his graphic pages start at N57_PAGES */
 #define N57_ENGINE_MASK (N57_BIT(N57_MAP)|N57_RANGE(N57_BOOST_TARGET,N57_EGT)|N57_RANGE(N57_PEDAL,N57_IGNITION))
 #define N57_EXPORT_MASK N57_RANGE(N57_DPF_DIFF_FLT,N57_SIGNALS)
 /* Signals a profile may read: measured values and export-only channels, not derived ones. */
@@ -35,9 +37,14 @@ typedef unsigned long long N57Mask; /* one bit per signal: more than 32 signals 
 enum N57Quality { N57_MISSING, N57_VALID, N57_REJECTED };
 enum N57Source { N57_DIAG=1, N57_CIC=2, N57_DEMO=3 };
 enum N57Page { N57_DRIVE, N57_ENGINE, N57_DPF, N57_CHARTS, N57_DIAG_PAGE, N57_SETTINGS };
-enum N57Command { N57_CMD_NONE, N57_CMD_EXIT, N57_CMD_DTC, N57_CMD_LOG, N57_CMD_EXPORT };
+enum N57Command { N57_CMD_NONE, N57_CMD_EXIT, N57_CMD_DTC, N57_CMD_LOG, N57_CMD_EXPORT,
+                  N57_CMD_IMPORT, N57_CMD_STOCK }; /* screens file: take the one on the USB drive, back to the usual pages */
+struct N57Screens;
 typedef struct { const char *name, *unit; double min, max; uint32_t ttl; } N57Definition;
 typedef struct { double value; uint32_t stamp; unsigned source, quality; } N57Sample;
+/* Where the car is and how fast it goes, as the CIC says. Only for the CSV log. */
+typedef struct { double lat, lon, speed; uint32_t stamp, speed_stamp; unsigned known, speed_known; } N57Place;
+#define N57_PLACE_MS 5000u /* older ones are not written */
 typedef struct { double value[3]; unsigned valid; uint32_t stamp; } N57Point;
 typedef struct {
  N57Sample sample[N57_SIGNALS];
@@ -51,6 +58,9 @@ typedef struct {
  double peaks[N57_SIGNALS];
  unsigned peak_valid[N57_SIGNALS];
  char identity[96], status[96], dtc[170][64], freeze[32][64];
+ N57Place place;
+ const struct N57Screens *screens;unsigned screens_serial; /* pages of the user (screens.h) or NULL; serial changes with them */
+ char screens_note[64];                                   /* what came of the last import */
  unsigned spanish, dtc_count, fault_index, freeze_count, scroll, opened_fault;
 } N57Model;
 extern const N57Definition n57_definition[N57_SIGNALS];
@@ -64,6 +74,10 @@ int n57_key(N57Model *m, unsigned key, unsigned steps, unsigned pressed);
 void n57_available(N57Model *m,N57Mask mask);
 unsigned n57_setting_visible(const N57Model *m,unsigned index);
 unsigned n57_visible(const N57Model *m,unsigned page);
+/* Pages of the graphic view from left to right, visible or not. Returns how many. */
+unsigned n57_page_order(const N57Model *m,unsigned out[N57_TABS]);
+/* The page the graphic view opens with. */
+unsigned n57_first_page(const N57Model *m);
 unsigned n57_interval(unsigned id, unsigned page);
 /* Signals of the Driving page, most important first. An engine without some of the usual six
  * gets others it does have in their place. Returns how many, up to N57_DRIVE_SLOTS. */

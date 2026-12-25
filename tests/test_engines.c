@@ -26,7 +26,7 @@ int main(void)
  assert(n57_needed(&m)==(1u<<N57_IAT));
  assert(!engine_select(&p,&r,e));
  assert(!n57_setting_visible(&m,6));
- m.page=N57_SETTINGS;m.selected=1;n57_key(&m,9,1,1);assert(m.selected==8);n57_key(&m,9,1,1);assert(m.selected==7);n57_key(&m,8,1,1);assert(m.secondary);
+ m.page=N57_SETTINGS;m.selected=1;n57_key(&m,9,1,1);assert(m.selected==9);n57_key(&m,9,1,1);assert(m.selected==8);n57_key(&m,9,1,1);assert(m.selected==7);n57_key(&m,8,1,1);assert(m.secondary);
  m.page=N57_ENGINE;
  r.bytes[11]=0x10;r.bytes[12]=0x57;r.bytes[13]=0x44;
  e=engine_lookup(&r,0x12);assert(e && e->diesel);

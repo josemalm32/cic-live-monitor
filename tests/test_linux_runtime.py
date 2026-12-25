@@ -22,7 +22,7 @@ class RuntimeTests(unittest.TestCase):
         cls.out=Path(cls.temp.name)
         sdk=Path(os.environ.get('CFW_SDK','/cfw'))
         subprocess.run(['gcc','-std=gnu99','-I'+str(ROOT/'include'),'-DLV_CONF_INCLUDE_SIMPLE','-isystem',str(sdk/'include'),
-                        *[str(ROOT/'src'/s) for s in ('core.c','control.c','link.c','profile.c','transport.c','car.c','storage.c','collector.c')],
+                        *[str(ROOT/'src'/s) for s in ('core.c','control.c','link.c','profile.c','transport.c','car.c','place.c','screens.c','storage.c','collector.c')],
                         str(ROOT/'tests/collector_driver.c'),str(ROOT/'tests/fake_cfw.c'),
                         '-I'+str(LIB),str(LIB/'client.c'),str(LIB/'moip.c'),'-lm','-lpthread','-o',str(cls.out/'n57-collect')],check=True)
         # The real shared service of CFW, in front of each simulated car.

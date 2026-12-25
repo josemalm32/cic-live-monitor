@@ -176,7 +176,8 @@ void n57_collect(void *unused)
     continue;
    }
    if(sscanf(packet,"N57/1 PAGE %u %llx %n",&v,&wide,&used)==2 && used && !packet[used] && v<N57_PAGES){page=v;need=wide;continue;}
-   n=n57_command_accept(&control,packet,&id,&op,&arg);if(n<0)continue;
+   if(n57_place_read(&m,packet,now))continue;
+  n=n57_command_accept(&control,packet,&id,&op,&arg);if(n<0)continue;
    if(n==1){
     if(op==N57_OP_LOG){
      if(!arg){n57_log_close(&log);m.logging=0;}

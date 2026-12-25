@@ -33,7 +33,7 @@ typedef struct {
  unsigned char count;N57Widget widget[N57_USER_WIDGETS];
 } N57UserPage;
 typedef struct { char title[N57_LIST_TITLE];unsigned char count,signal[N57_USER_VALUES]; } N57UserList;
-typedef struct {
+typedef struct N57Screens {
  unsigned pages,lists;                 /* 0 = keep the ones of the app */
  N57UserPage page[N57_USER_PAGES];
  N57UserList list[N57_USER_LISTS];
