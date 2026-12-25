@@ -7,6 +7,7 @@ typedef struct {
  int open,failed;
  unsigned first,index,bytes,older,limit,total; /* older: bytes of the files before index */
  unsigned used;char text[8192];                /* rows not written yet */
+ int flushed;uint32_t last_flush;              /* batching timer for disk flush (ms) */
 } N57Log;
 int n57_settings_load(N57Model *m);
 int n57_settings_save(const N57Model *m);
