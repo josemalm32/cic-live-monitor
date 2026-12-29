@@ -2,7 +2,7 @@
 #define N57_CORE_H
 #include <stddef.h>
 #include <stdint.h>
-#define N57_VERSION "0.9.5"
+#define N57_VERSION "0.9.6"
 #define N57_HISTORY 301
 #define N57_PAGES 5
 #define N57_LAYOUTS 4 /* Driving page: gauges, digital, bars, minimal */

@@ -2,6 +2,11 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.9.6 - Speed in the CSV log
+
+- The CSV log now has the speed of the car. The CIC sends it as a number in tenths of km/h, and the app expected another format, so
+  the `speed` rows were missing.
+
 ## 0.9.5 - Lambda on diesels
 
 - Lambda measured before the particulate filter, on 26 diesel ECUs (M47, M57, M67, N47, N57, B37 and B47 whose BMW table has it): on

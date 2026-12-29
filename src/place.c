@@ -29,14 +29,14 @@ int n57_place_position(const unsigned char *b,unsigned size,int32_t *lat,int32_t
  if((!a && !o) || *lat>0x40000000 || *lat<-0x40000000)return -1; /* 0,0 = no position since the start; 90 degrees */
  return 0;
 }
+/* The number of the value, 231, and the value in tenths of km/h, 4 bytes each. */
 int n57_place_speed(const unsigned char *b,unsigned size,double *kmh)
 {
- char text[40];double v;int used=0;
- if(!text_of(b,size,text)){if(sscanf(text,"%lf%n",&v,&used)!=1 || text[used])return -1;}
- else if(size==6)v=(double)((unsigned long)b[2]<<24|(unsigned long)b[3]<<16|(unsigned long)b[4]<<8|b[5]); /* as mmi.language */
- else return -1;
- if(!(v>=0 && v<=400))return -1;
- *kmh=v;return 0;
+ unsigned v;
+ if(size!=8 || b[0] || b[1] || b[2] || b[3]!=231 || b[4] || b[5])return -1;
+ v=(unsigned)b[6]<<8|b[7];
+ if(v>4000)return -1;
+ *kmh=v/10.0;return 0;
 }
 /* "date,time,fuel,pressure,temperature,consumption,distance" as BMW writes it: pressure 1 bar 2 kPa 3 psi,
  * temperature 1 C 2 F, distance 1 km 2 miles. */

@@ -310,8 +310,8 @@ static void data(uint32_t id,const uint8_t *bytes,unsigned size)
   snprintf(packet,sizeof packet,"N57/1 POS %ld %ld",(long)lat,(long)lon);
  }else if(id==231u){
   int bad=n57_place_speed(bytes,size,&speed);
-  if(!told && size>=6u){ /* the format of the speed was never seen in a car */
-   told=1;cfw_log("speed: %u bytes %02X%02X%02X%02X%02X%02X %s",size,bytes[0],bytes[1],bytes[2],bytes[3],bytes[4],bytes[5],bad?"unknown":"ok");
+  if(!told && size>=8u){
+   told=1;cfw_log("speed: %u bytes %02X%02X%02X%02X%02X%02X%02X%02X %s",size,bytes[0],bytes[1],bytes[2],bytes[3],bytes[4],bytes[5],bytes[6],bytes[7],bad?"unknown":"ok");
   }
   if(bad)return;
   snprintf(packet,sizeof packet,"N57/1 SPEED %.5g",speed);
