@@ -89,7 +89,7 @@ static int engine_select(N57Profile *p,const N57Response *r,const EngineDef *e)
  return 1;
 }
 
-static unsigned engine_signals(const N57Profile *p,const EngineDef *e)
+static N57Mask engine_signals(const N57Profile *p,const EngineDef *e)
 {
  unsigned i;N57Mask mask=0;
  for(i=0;i<p->count;i++)mask|=N57_BIT(p->reads[i].signal);

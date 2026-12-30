@@ -2,6 +2,12 @@
 
 Versions follow `N57_VERSION` in `include/n57/core.h`.
 
+## 0.9.7 - Battery voltage, boost on the F-series N54
+
+- The battery voltage is read from the car. It was added in 0.9.4, but its request was dropped before it was sent (issue 54).
+- N54 of the F series (MSD87): intake pressure and boost come from the manifold sensor (`4202`). The value used before (`4205`) stayed
+  below the atmospheric pressure and went blank on throttle (issue 40).
+
 ## 0.9.6 - Speed in the CSV log
 
 - The CSV log now has the speed of the car. The CIC sends it as a number in tenths of km/h, and the app expected another format, so

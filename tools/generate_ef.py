@@ -52,7 +52,9 @@ LABEL_MAP.update(EXPORT_ONLY)
 # Per ECU: results of a job that is read anyway. Ignition and throttle of the N62 TU (issue 11).
 # Its oil temperature is only in STATUS_MESSWERTE_OEL, which needs service 30: not read.
 # The N52 of the F series has no turbo: 4205 (before the throttle) stays blank, 4202 is its manifold sensor (issue 21).
-EXTRA={'N62_TUE2':{'STAT_ZWOUT_WERT':26,'STAT_WDKBA_WERT':29},'MSV90':{'STAT_SAUGROHRDRUCK_WERT':3}}
+# On the N54 of the F series 4205 gave wrong values in a car, below the atmosphere and out of range on throttle (issue 40).
+EXTRA={'N62_TUE2':{'STAT_ZWOUT_WERT':26,'STAT_WDKBA_WERT':29},'MSV90':{'STAT_SAUGROHRDRUCK_WERT':3},
+       'MSD87':{'STAT_SAUGROHRDRUCK_WERT':3}}
 WIDTH={'char':1,'int':2,'integer':2,'long':4,'byte':1,'word':2}
 OUT=BASE/'profiles'
 def factor(sig,unit):

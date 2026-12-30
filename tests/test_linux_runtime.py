@@ -203,7 +203,7 @@ class RuntimeTests(unittest.TestCase):
         """N55 MEVD172Y. block answers the F303 definition; every value also exists as 22 <did>."""
         session=self.out/name;session.mkdir();data=self.out/(name+'-data');data.mkdir()
         ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
-        dids={'4201':'6400','4205':'3000','4402':'00b8','4600':'0400','4a49':'0064','5889':'1000'}
+        dids={'4201':'6400','4205':'3000','4402':'00b8','4600':'0400','460a':'0320','4a49':'0064','5889':'1000'}
         requests=[];errors=[];done=threading.Event()
         server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         server.bind(('127.0.0.1',10200));server.listen(4);server.settimeout(.2);self.start_service()
@@ -245,7 +245,7 @@ class RuntimeTests(unittest.TestCase):
         log=open(self.out/(name+'.log'),'w+b')
         process=subprocess.Popen([str(self.out/'n57-collect'),str(session),str(data),str(data)],
                                  stdout=subprocess.DEVNULL,stderr=log)
-        want={2,3,4,26,27,29};values={};sent=False;end=time.monotonic()+45
+        want={2,3,4,26,27,29,36};values={};sent=False;end=time.monotonic()+45
         try:
             while time.monotonic()<end:
                 try:p=ui.recv(256).decode().split()
@@ -259,7 +259,7 @@ class RuntimeTests(unittest.TestCase):
             log.seek(0);text=log.read().decode(errors='replace');log.close()
         if errors:raise errors[0]
         self.assertIn('profile=MEVD172Y',text)
-        self.assertEqual({k:values.get(k) for k in want},{2:{90.0},3:{960.0},4:{1000.0},26:{10.0},27:{1.0},29:{25.0}},text)
+        self.assertEqual({k:values.get(k) for k in want},{2:{90.0},3:{960.0},4:{1000.0},26:{10.0},27:{1.0},29:{25.0},36:{12.0}},text)
         self.assertNotIn('disabled',text)
         self.assertFalse(any(q.startswith('2c01f303') and len(q)>16 for q in requests),'grouped again through F303')
         csv=''.join(f.read_text() for f in sorted(data.rglob('session-*.csv')))
@@ -269,22 +269,22 @@ class RuntimeTests(unittest.TestCase):
 
     def test_refused_block_is_read_directly(self):
         requests,text,csv=self.petrol_f303('direct','7f2c31')
-        self.assertEqual(sum(q.startswith('2c01f303') for q in requests),6,'one refusal per value is enough\n'+text)
+        self.assertEqual(sum(q.startswith('2c01f303') for q in requests),7,'one refusal per value is enough\n'+text)
         self.assertEqual(requests.count('22f150'),1,'the session was dropped\n'+text)
-        self.assertEqual(csv.count(',error,NRC 31,2C01F303'),6,csv[:600])
+        self.assertEqual(csv.count(',error,NRC 31,2C01F303'),7,csv[:600])
 
     def test_unanswered_block_is_read_directly(self):
         requests,text,csv=self.petrol_f303('silent','')
         self.assertIn('trying direct read',text)
         self.assertIn(',error,no reply,2C01F303',csv)
-        self.assertLessEqual(sum(q.startswith('2c01f303') for q in requests),7,'every value waited for its own timeouts\n'+text)
+        self.assertLessEqual(sum(q.startswith('2c01f303') for q in requests),8,'every value waited for its own timeouts\n'+text)
 
     def test_missed_replies_keep_the_session_and_never_mix_values(self):
         """E92 N55 (MEVD176K), 2026-12-22: single replies are missed. Every block is read as 21 F0 -> 61 F0,
         so a late reply looks like the answer to the next job."""
         session=self.out/'missed';session.mkdir();data=self.out/'missed-data';data.mkdir()
         ui=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);ui.bind(str(session/'ui'));ui.settimeout(.2)
-        blocks={'02420101':'6400','02420501':'3000','02440201':'00b8','02460001':'0400','01580e01':'14','02588901':'1000'}
+        blocks={'02420101':'6400','02420501':'3000','02440201':'00b8','02460001':'0400','01580e01':'14','02588901':'1000','02460a01':'0320'}
         ident='5a80'+'00'*8+'000159512012'+'00'*44
         state={'connections':0,'idents':[],'reads':0,'faults':[],'defined':[]};errors=[];done=threading.Event()
         server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
@@ -350,8 +350,8 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(state['idents'][0],5,text)                    # route, identification and one per missed reply
         self.assertEqual({k:values.get(k) for k in (2,3,4)},{2:{90.0},3:{960.0},4:{1000.0}},text)
         self.assertEqual(blanked,[],text)
-        self.assertEqual(state['defined'][:7],[1]*6+[6],'read alone once, then together')
-        self.assertEqual(set(state['defined'][6:]),{6},text)
+        self.assertEqual(state['defined'][:8],[1]*7+[7],'read alone once, then together')
+        self.assertEqual(set(state['defined'][7:]),{7},text)
         self.assertLess(len(state['defined']),state['reads']-15,'the block is defined again for every read')
         self.assertNotIn('open failed',text);self.assertIn('MOST error 20',text)
 
